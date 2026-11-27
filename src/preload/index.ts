@@ -43,6 +43,7 @@ const api: PandaApi = {
   buddyClick: () => ipcRenderer.send(IPC.buddyClick),
   buddyMenu: () => ipcRenderer.send(IPC.buddyMenu),
   buddyPat: () => ipcRenderer.send(IPC.buddyPat),
+  surprise: () => ipcRenderer.send(IPC.surprise),
   onPointer: (cb) => subscribe(IPC.pointer, cb),
   onCue: (cb) => subscribe(IPC.cue, cb),
   reportSystemMotion: (reduced) => ipcRenderer.send('panda:system-motion', reduced === true)

@@ -53,7 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quiet: false,
   openAtLogin: false,
   island: DEFAULT_ISLAND,
-  character: { size: 'medium', clickThrough: false, hidden: false, hideInFullscreen: true, glance: true },
+  character: { size: 'medium', clickThrough: false, hidden: false, hideInFullscreen: true, glance: true, sleepAfterMin: 5 },
   voice: { speakReplies: false },
   chat: { provider: 'local', models: { ...DEFAULT_MODELS }, customBaseUrl: '', includeMemory: false },
   games: { sound: true, volume: 0.7, slowPlayback: false, untimed: false },
@@ -177,7 +177,8 @@ export function normaliseSettings(raw: unknown, base: Settings = DEFAULT_SETTING
       clickThrough: bool(c.clickThrough, base.character.clickThrough),
       hidden: bool(c.hidden, base.character.hidden),
       hideInFullscreen: bool(c.hideInFullscreen, base.character.hideInFullscreen),
-      glance: bool(c.glance, base.character.glance)
+      glance: bool(c.glance, base.character.glance),
+      sleepAfterMin: [0, 2, 5, 10, 30].includes(c.sleepAfterMin as number) ? (c.sleepAfterMin as number) : base.character.sleepAfterMin
     },
     voice: { speakReplies: bool(v.speakReplies, base.voice.speakReplies) },
     chat: {

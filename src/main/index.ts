@@ -198,6 +198,9 @@ function menuTemplate(): MenuItemConstructorOptions[] {
     { label: 'Open Panda Island', click: () => (s.island.visibility === 'off' ? bubble.open() : island.expand()), accelerator: sc.island.registered ? sc.island.accelerator : undefined, registerAccelerator: false },
     { label: 'Talk to Panda', click: () => voice.start(talkSurface(), 'toggle') },
     { label: 'Chat beside Panda', click: () => bubble.open() },
+    buddy.stunting && buddy.stunting !== 'wake'
+      ? { label: 'Stop the surprise', click: () => buddy.cancelStunt() }
+      : { label: 'Surprise me', enabled: !s.character.hidden, click: () => (bubble.close(), buddy.surprise()) },
     { type: 'separator' },
     { label: s.character.hidden ? 'Show buddy' : 'Hide buddy', click: () => void setCharacter({ hidden: !s.character.hidden }) },
     { label: 'Click-through', type: 'checkbox', checked: s.character.clickThrough, click: () => void setCharacter({ clickThrough: !s.character.clickThrough }) },
@@ -403,12 +406,27 @@ function registerIpc(): void {
   })
   ipcMain.on(IPC.buddyClick, (e) => {
     if (!senderIs(e, 'buddy')) return
+    // Mid-stunt a click is a poke: Panda giggles and carries on.
+    if (buddy.stunting) {
+      if (buddy.stunting !== 'wake') panda.send('buddy', IPC.cue, 'giggle')
+      return
+    }
+    // Asleep: a click wakes Panda with a start (the stunt goes first, so the renderer
+    // plays the dramatic wake rather than the gentle one).
+    if (panda.runtime.pose === 'sleeping') {
+      buddy.startStunt('wake')
+      return
+    }
     panda.touch()
     bubble.toggle()
   })
   ipcMain.on(IPC.buddyMenu, (e) => senderIs(e, 'buddy') && buddy.popupMenu())
+  ipcMain.on(IPC.surprise, (e) => senderIs(e, 'app') && buddy.surprise())
   ipcMain.on(IPC.buddyPat, (e) => {
     if (!senderIs(e, 'buddy')) return
+    // A pat while asleep: a sleepy smile, and Panda keeps dozing.
+    if (panda.runtime.pose === 'sleeping') return panda.send('buddy', IPC.cue, 'sleepPat')
+    if (buddy.stunting) return panda.send('buddy', IPC.cue, 'giggle')
     panda.touch()
     panda.pose('happy', 1600)
     panda.send('buddy', IPC.cue, 'pat')
@@ -524,7 +542,7 @@ async function start(): Promise<void> {
       panda.changed()
     }
   }, 2000)
-  setInterval(() => panda.tickPose(), 60_000)
+  setInterval(() => panda.tickPose(), 5_000)
 
   registerShortcuts()
   createTray()
@@ -541,6 +559,11 @@ function exposeTestHooks(): void {
     runtime: () => panda.runtime,
     act: (a: never) => companion.act(a),
     buddyBounds: () => buddy.win.getBounds(),
+    sceneBounds: () => buddy.sceneRect(),
+    surprise: (name?: string) => buddy.surprise(name as never),
+    startStunt: (name: string) => buddy.startStunt(name as never),
+    cancelStunt: () => buddy.cancelStunt(),
+    idleFor: (ms: number) => panda.idleFor(ms),
     buddyVisible: () => buddy.win.isVisible(),
     buddyIgnoring: () => buddy.win.isFocusable(),
     islandBounds: () => island.win.getBounds(),

@@ -42,7 +42,7 @@ export class BubbleController {
   }
 
   private anchor() {
-    if (this.buddy.win.isVisible()) return this.buddy.bounds()
+    if (this.buddy.win.isVisible()) return this.buddy.sceneRect()
     const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
     return { x: wa.x + wa.width - 140, y: wa.y + wa.height - 180, width: 132, height: 172 }
   }

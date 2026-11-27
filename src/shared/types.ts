@@ -1,3 +1,4 @@
+import type { StuntPlan } from './stunts.ts'
 // Data model and IPC contract shared by main, preload and every renderer.
 // Main owns the single authoritative copy; renderers get snapshots and send actions.
 
@@ -68,6 +69,8 @@ export interface CharacterSettings {
   hideInFullscreen: boolean
   /** Glance at the pointer now and then. */
   glance: boolean
+  /** Minutes without interaction before Panda dozes off; 0 = never. */
+  sleepAfterMin: number
 }
 
 export interface AppShortcut {
@@ -256,6 +259,8 @@ export interface Runtime {
   islandVisible: boolean
   bubbleOpen: boolean
   buddyVisible: boolean
+  /** A running "Surprise me" stunt or the dramatic wake-up (see shared/stunts.ts). */
+  stunt: StuntPlan | null
   feedback: Feedback[]
   pose: PoseName
   shortcuts: { island: ShortcutStatus; talk: ShortcutStatus }
@@ -365,12 +370,15 @@ export interface PandaApi {
   buddyClick(): void
   buddyMenu(): void
   buddyPat(): void
+  /** Panda does one of its surprises. */
+  surprise(): void
   onPointer(cb: (p: { dx: number; dy: number }) => void): () => void
   onCue(cb: (cue: BuddyCue) => void): () => void
   reportSystemMotion(reduced: boolean): void
 }
 
-export type BuddyCue = 'nod' | 'pat' | 'blink'
+/** nod/pat/blink: small reactions; giggle: poked mid-stunt; sleepPat: patted while asleep. */
+export type BuddyCue = 'nod' | 'pat' | 'blink' | 'giggle' | 'sleepPat'
 
 /** Only the hidden voice window uses this. */
 export interface VoiceWorkerApi {
@@ -433,6 +441,7 @@ export const IPC = {
   buddyClick: 'buddy:click',
   buddyMenu: 'buddy:menu',
   buddyPat: 'buddy:pat',
+  surprise: 'buddy:surprise',
   pointer: 'buddy:pointer',
   cue: 'buddy:cue'
 } as const

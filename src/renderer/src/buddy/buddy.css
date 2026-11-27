@@ -24,14 +24,40 @@ body.dragging {
   --patch: #3a3a4c;
   --cream: #f6ece5;
 }
+/* The world is the window's content at medium size, scaled to the mascot size. Normally it
+   is exactly Panda's box; during a stunt it's a larger stage with Panda at (--ox, --oy). */
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--sw, 132) * 1px);
+  height: calc(var(--sh, 172) * 1px);
+  transform: scale(var(--s, 1));
+  transform-origin: 0 0;
+}
+.actor {
+  position: absolute;
+  left: calc(var(--ox, 0) * 1px);
+  top: calc(var(--oy, 0) * 1px);
+  width: 132px;
+  height: 172px;
+}
+/* mover: per-phase CSS animations; spin: per-frame rotation from the stunt clock. */
+.mover,
+.spin {
+  position: absolute;
+  inset: 0;
+  transform-origin: 66px 100px;
+}
+.spin {
+  transform: rotate(calc(var(--rot, 0) * 1deg));
+}
 .scene {
   position: absolute;
   left: 0;
   top: 0;
   width: 132px;
   height: 172px;
-  transform: scale(var(--s, 1));
-  transform-origin: 0 0;
 }
 .shadow {
   position: absolute;
@@ -215,13 +241,13 @@ body.dragging {
 }
 @keyframes land {
   0% {
-    transform: scale(var(--s)) translateY(0) scaleY(1);
+    transform: none;
   }
   35% {
-    transform: scale(var(--s)) translateY(6px) scale(1.06, 0.9);
+    transform: translateY(6px) scale(1.06, 0.9);
   }
   100% {
-    transform: scale(var(--s));
+    transform: none;
   }
 }
 
@@ -277,10 +303,10 @@ body.dragging {
 @keyframes hop {
   0%,
   100% {
-    transform: scale(var(--s)) translateY(0);
+    transform: none;
   }
   40% {
-    transform: scale(var(--s)) translateY(-7px);
+    transform: translateY(-7px);
   }
 }
 
@@ -293,35 +319,6 @@ body.dragging {
   font-weight: 800;
   color: var(--ink);
   pointer-events: none;
-}
-[data-pose='sleeping'] .zzz {
-  display: block;
-  left: 104px;
-  top: 2px;
-  font-size: 15px;
-}
-.zzz span {
-  display: inline-block;
-  font-size: 0.8em;
-  transform: translateY(-6px);
-}
-.zzz span + span {
-  font-size: 0.65em;
-  transform: translateY(-12px);
-}
-[data-pose='sleeping'] .zzz {
-  animation: drift 3s ease-in-out infinite;
-}
-@keyframes drift {
-  0%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.9;
-  }
-  50% {
-    transform: translateY(-4px);
-    opacity: 0.5;
-  }
 }
 [data-pose='thinking'] .dots {
   display: flex;

@@ -54,6 +54,28 @@ export function CharacterSettings({ snap }: { snap: Snapshot }) {
         </label>
         <p className="muted small">Pat Panda by stroking the top of its head with the pointer. Say “rock paper scissors” for a game.</p>
       </fieldset>
+      <fieldset className="group">
+        <legend>Naps and surprises</legend>
+        <div className="row">
+          <span className="label">Fall asleep after</span>
+          <div className="seg" role="radiogroup" aria-label="Fall asleep after">
+            {([2, 5, 10, 30, 0] as const).map((v) => (
+              <button key={v} role="radio" aria-checked={c.sleepAfterMin === v} className={c.sleepAfterMin === v ? 'on' : ''} onClick={() => set({ sleepAfterMin: v })}>
+                {v === 0 ? 'Never' : `${v} min`}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="muted small">
+          Left alone, Panda yawns, stretches and dozes off. Click it to wake it up (it won’t be happy about it); pat it while it sleeps for a sleepy smile.
+        </p>
+        <div className="row">
+          <button className="btn small" disabled={c.hidden} onClick={() => api.surprise()}>
+            Surprise me
+          </button>
+          <span className="muted small">Also in Panda’s right-click menu. A click on Panda mid-surprise makes it giggle; dragging it stops the surprise.</span>
+        </div>
+      </fieldset>
     </div>
   )
 }

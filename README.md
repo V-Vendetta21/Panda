@@ -149,6 +149,33 @@ Settings, in a notification and in the tray menu; the tray always works.
   Motion offers Match system, Full, Subtle and Reduced. There's also **Reset island to defaults**.
   Everything applies live and persists.
 
+### Surprises and naps
+
+Right-click Panda → **Surprise me** (under *Chat beside Panda*; also in the tray and Settings →
+Panda). Panda does one of five things, never the same twice in a row:
+
+1. **Backflip:** crouch, spring, a full tucked flip with a motion trail, a stuck landing, *Ta-da!*
+2. **Bamboo snack:** hops down if perched, walks to the right edge of the screen, a stalk shoots
+   up, three tugs, *pop*, then it sits and eats it in four bites (crumbs, puffed cheeks) and rubs its belly.
+3. **Rocket ride:** a rocket rises around it, goggles on, 3-2-1, lift-off, a looping flight around
+   the screen (it banks along its path), the engine sputters, a nosedive, the rocket goes poof, and
+   Panda floats down on a bamboo-leaf parachute, dizzy.
+4. **Panda roll:** curls into a ball, rolls to the far edge, *bonk*, bounces back, swirly eyes, shakes it off.
+5. **Bamboo juggling:** a spotlight, three shoots juggled, one tossed sky-high that lands on its
+   head, a wobbly balance, and a bow.
+
+A click mid-surprise makes Panda giggle (it carries on); dragging it stops the surprise; the menu
+offers *Stop the surprise*. Moves happen in main along a shared timeline (`src/shared/stunts.ts`)
+that the character window reads too, so the window and the animation stay in step. Sounds reuse the
+bundled cues and follow game sound and quiet mode. With Reduced motion each phase is a still pose.
+
+**Naps.** After a while with no interaction (Settings → Panda → *Fall asleep after*: 2, 5
+(default), 10 or 30 minutes, or Never) Panda yawns, stretches, nods off and sleeps: slow breathing,
+a snot bubble, rising Zs, the odd leg twitch, a mumble if you hover. A pat gets a sleepy smile
+without waking it. A **click wakes it dramatically**: the bubble pops, eyes snap wide, *!*, it jumps
+out of its skin, lands, shakes its head and looks around sheepishly. Waking any other way (the
+island, a timer) is a gentle stretch.
+
 ### Games and sound
 
 The open island has **Chat** and **Games** tabs. A Games button beside the pill opens straight
@@ -269,7 +296,7 @@ Run in a Linux container (Xvfb), not on Windows:
   validation, intents including Whisper-style phrasings, timers without drift, memory, island
   status priority, ledge and landing geometry, multi-monitor perches, IPC validation), production
   build.
-- `npm run test:e2e`: **167 checks on the real app**, covering all four of the brief's steps. Real
+- `npm run test:e2e`: **191 checks on the real app**, covering all four of the brief's steps. Real
   xterm windows serve as perches, and xdotool provides real drags and hotkeys. A spoken WAV goes
   through Chromium's fake microphone, so recording, levels and on-device Whisper are exercised
   for real. A local stand-in plays Claude to test streaming, service errors, retry and cancel.
@@ -316,7 +343,7 @@ Run in a Linux container (Xvfb), not on Windows:
 
 ### Windows smoke test (about 10 minutes)
 
-1. Install `Panda-Setup-0.3.0.exe`. Panda sits bottom-right; a small *Panda* pill sits top-centre.
+1. Install `Panda-Setup-0.3.1.exe`. Panda sits bottom-right; a small *Panda* pill sits top-centre.
 2. Open Notepad or VS Code, not maximized. Drag Panda onto its top edge; it sits with its legs
    over the side. Move and resize the window: Panda follows. Minimize it: Panda drops to the
    taskbar.

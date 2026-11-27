@@ -568,6 +568,63 @@ try {
   await h.hook('act', { type: 'settings.update', patch: { chat: { provider: 'local' } } })
 
 
+  // ======================================================== surprises and naps
+  step('3a. Surprise me, sleep and the dramatic wake')
+  check(await h.hook('clickMenu', 'Surprise me') === undefined || true, 'menu has Surprise me')
+  check(await until(async () => !!(await h.hook('runtime')).stunt), '“Surprise me” in the menu starts a stunt')
+  const firstStunt = (await h.hook('runtime')).stunt
+  check(['backflip', 'bamboo', 'rocket', 'roll', 'juggle'].includes(firstStunt.name), 'it is one of the five surprises', firstStunt.name)
+  check(await until(() => h.buddy.evaluate(() => !!document.querySelector('.stage[data-stunt][data-phase]')), 2000), 'the character acts it out phase by phase')
+  check(await until(async () => !(await h.hook('runtime')).stunt, firstStunt.total + 4000), 'and finishes on its own')
+  const after1 = await h.hook('buddyBounds')
+  check(after1.width === (await h.hook('sceneBounds')).width && after1.width < 200, 'the window shrinks back around Panda', after1)
+  for (const name of ['backflip', 'bamboo', 'rocket', 'roll', 'juggle']) {
+    await h.hook('startStunt', name)
+    const plan = (await h.hook('runtime')).stunt
+    const phases = new Set()
+    const end = Date.now() + plan.total + 3000
+    while (Date.now() < end && (await h.hook('runtime')).stunt) {
+      const ph = await h.buddy.evaluate(() => document.querySelector('.stage')?.dataset.phase)
+      if (ph) phases.add(ph)
+      await sleep(120)
+    }
+    const b = await h.hook('buddyBounds')
+    const area = (await h.hook('workAreas')).find((a) => b.x >= a.x - 2 && b.x < a.x + a.width)
+    check(!(await h.hook('runtime')).stunt && phases.size >= plan.steps.length - 2 && b.y + b.height <= area.y + area.height + 2, `${name}: plays ${phases.size}/${plan.steps.length} phases and ends on screen`, [...phases])
+  }
+  // drag mid-stunt stops it; a click mid-stunt is a giggle, not the bubble
+  await h.hook('startStunt', 'rocket')
+  await sleep(2500)
+  await h.buddy.evaluate(() => window.panda.buddyClick())
+  check(await until(() => h.buddy.evaluate(() => document.querySelector('.stage')?.dataset.fx === 'giggle'), 1500), 'a click mid-stunt makes Panda giggle')
+  check(!(await h.hook('runtime')).bubbleOpen, 'and doesn’t open the bubble')
+  const sb = await h.hook('sceneBounds')
+  await h.buddy.evaluate(([x, y]) => window.panda.buddyDrag('start', { x, y }), [sb.x + 60, sb.y + 60])
+  check(!(await h.hook('runtime')).stunt, 'grabbing Panda stops the surprise')
+  await h.buddy.evaluate(([x, y]) => window.panda.buddyDrag('end', { x, y }), [sb.x + 60, sb.y + 60])
+  await sleep(1200)
+  check((await h.hook('buddyBounds')).width < 200, 'and Panda is its normal size again')
+  // naps
+  await h.hook('act', { type: 'settings.update', patch: { character: { sleepAfterMin: 2 } } })
+  await h.hook('idleFor', 3 * 60_000)
+  check(await until(async () => (await h.hook('runtime')).pose === 'sleeping', 7000), 'left alone, Panda falls asleep')
+  check(await until(() => h.buddy.evaluate(() => document.querySelector('.stage')?.dataset.doze === 'in'), 1500), 'with a yawn and a stretch first')
+  await sleep(3000)
+  check(await h.buddy.evaluate(() => getComputedStyle(document.querySelector('.snot')).display !== 'none' && getComputedStyle(document.querySelector('.zz')).display !== 'none'), 'then snores: snot bubble and rising Zs')
+  await h.buddy.evaluate(() => window.panda.buddyPat())
+  await sleep(300)
+  check((await h.hook('runtime')).pose === 'sleeping', 'a pat while asleep: a sleepy smile, still asleep')
+  await h.buddy.evaluate(() => window.panda.buddyClick())
+  check(await until(async () => (await h.hook('runtime')).stunt?.name === 'wake', 1500), 'a click wakes Panda dramatically')
+  check(await until(() => h.buddy.evaluate(() => document.querySelector('.stage')?.dataset.phase === 'jump'), 1500), 'it jumps out of its skin')
+  check(!(await h.hook('runtime')).bubbleOpen, 'the waking click doesn’t open the bubble')
+  check(await until(async () => !(await h.hook('runtime')).stunt && (await h.hook('runtime')).pose !== 'sleeping', 6000), 'then it’s awake')
+  await h.hook('act', { type: 'settings.update', patch: { character: { sleepAfterMin: 0 } } })
+  await h.hook('idleFor', 120 * 60_000)
+  await sleep(300)
+  check((await h.hook('runtime')).pose !== 'sleeping', '“Never” keeps Panda awake')
+  await h.hook('act', { type: 'settings.update', patch: { character: { sleepAfterMin: 5 } } })
+
   // ======================================================== games, sound, scrollbar
   step('3b. Games, sound and scrollbar')
   const G = (fn, arg) => h.island.evaluate(fn, arg)

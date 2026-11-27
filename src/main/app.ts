@@ -34,6 +34,7 @@ export class Panda {
       islandVisible: false,
       bubbleOpen: false,
       buddyVisible: false,
+      stunt: null,
       feedback: [],
       pose: 'idle',
       shortcuts: {
@@ -147,6 +148,12 @@ export class Panda {
     this.changed()
   }
 
+  /** For tests: pretend nothing has happened for `ms`. */
+  idleFor(ms: number): void {
+    this.lastInteraction = Date.now() - ms
+    this.tickPose()
+  }
+
   touch(): void {
     const wasAsleep = this.runtime.pose === 'sleeping'
     this.lastInteraction = Date.now()
@@ -167,11 +174,14 @@ export class Panda {
     if (phase === 'speaking') return 'talking'
     if (this.poseOverride && this.poseOverride.until > Date.now()) return this.poseOverride.pose
     if (this.runtime.bubbleOpen) return 'curious'
-    if (Date.now() - this.lastInteraction > 10 * 60_000 && !this.runtime.islandExpanded) return 'sleeping'
+    // Mid-stunt the stunt animates Panda; poses would fight it.
+    if (this.runtime.stunt) return 'idle'
+    const sleepMs = this.state.settings.character.sleepAfterMin * 60_000
+    if (sleepMs > 0 && Date.now() - this.lastInteraction > sleepMs && !this.runtime.islandExpanded && !this.runtime.bubbleOpen) return 'sleeping'
     return this.perched ? 'perched' : 'idle'
   }
 
-  /** Called every minute so sleep can begin without any other change. */
+  /** Called every few seconds so sleep can begin without any other change. */
   tickPose(): void {
     const next = this.computePose()
     if (next !== this.runtime.pose) this.changed()
