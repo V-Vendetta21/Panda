@@ -1,0 +1,39 @@
+{
+  "name": "panda",
+  "productName": "Panda",
+  "version": "0.1.0",
+  "description": "A desktop buddy that helps you pick up where you left off.",
+  "main": "./out/main/index.js",
+  "author": "Panda",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "test:e2e": "node scripts/e2e.mjs",
+    "check": "npm run typecheck && npm test && npm run build",
+    "dist:win": "npm run build && electron-builder --win nsis --x64",
+    "dist:dir": "npm run build && electron-builder --dir",
+    "assets": "python scripts/build_assets.py"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.1",
+    "electron-vite": "^6.0.0",
+    "react": "^19.2.9",
+    "react-dom": "^19.2.9",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
+  }
+}

@@ -1,0 +1,56 @@
+appId: app.panda.desktop
+productName: Panda
+copyright: Panda
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+extraResources:
+  - from: resources
+    to: resources
+asar: true
+# Harden the shipped binary: it can't be repurposed as a Node runtime or debugged via CLI flags,
+# and it only loads the integrity-checked app.asar. (Dev and E2E runs use plain `electron .`.)
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  # Unsigned builds work, but SmartScreen will warn. Set CSC_LINK / CSC_KEY_PASSWORD to sign.
+  signAndEditExecutable: true
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: Panda
+  artifactName: Panda-Setup-${version}.${ext}
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+
+mac:
+  target: dmg
+  icon: build/icon.png
+  category: public.app-category.productivity
+  extendInfo:
+    LSUIElement: true
+
+linux:
+  target: AppImage
+  icon: build/icon.png
+  category: Utility
