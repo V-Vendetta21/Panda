@@ -1,0 +1,5 @@
+# macOS build from a non-Mac machine: same config, but leave Electron's binaries byte-for-byte
+# as shipped. Flipping fuses edits the framework binary, which breaks its code signature, and
+# Apple Silicon refuses to run unsigned code. (Builds made on a Mac can re-sign and keep fuses.)
+extends: ./electron-builder.yml
+electronFuses: null

@@ -69,6 +69,21 @@ npm run build
 xvfb-run -a -s "-screen 0 1440x900x24" npm run test:e2e
 ```
 
+## macOS
+
+`npm run dist:mac` builds `Panda-<version>-mac-arm64.zip` (Apple Silicon) and
+`Panda-<version>-mac-x64.zip` (Intel), and it works from Linux too. That build is **unsigned and
+not notarized**, so after dragging Panda.app into Applications, run
+`xattr -dr com.apple.quarantine /Applications/Panda.app` once (the zip's *READ ME FIRST* explains).
+Electron's binaries are left byte-for-byte as shipped (`electron-builder.mac.yml` turns fuses off),
+because flipping fuses breaks their code signatures and Apple Silicon won't run unsigned code.
+Building on a Mac with a Developer ID (`CSC_LINK`) can sign, notarize and keep the fuses.
+
+On macOS Panda has no Dock icon; it lives in the menu bar. The talk shortcut is ⌃⌥Space. Keys
+go in the Keychain, and Panda asks for microphone access on the first press. **Perching on other
+apps' windows isn't available on macOS yet** (it needs the Accessibility API); Panda stays on the
+desktop. The Mac build hasn't been run on a Mac yet.
+
 ## Shortcuts
 
 | Keys | Does |

@@ -4,7 +4,7 @@
 // A session starts only from an explicit press (Hold to talk, or the talk shortcut).
 // "listening" is shown only after the voice window reports audio actually flowing.
 
-import type { BrowserWindow } from 'electron'
+import { systemPreferences, type BrowserWindow } from 'electron'
 import type { Surface, VoiceEvent } from '../shared/types.ts'
 import type { Panda } from './app.ts'
 import { createVoiceWindow } from './windows.ts'
@@ -54,6 +54,21 @@ export class VoiceController {
     if (!this.canShow(surface)) {
       this.p.feedback('error', 'Open the island or the bubble to talk.', { retry: 'voice' })
       return
+    }
+    // macOS asks for microphone access once, from the app itself (not the hidden window).
+    if (process.platform === 'darwin') {
+      const status = systemPreferences.getMediaAccessStatus('microphone')
+      if (status === 'not-determined') {
+        void systemPreferences.askForMediaAccess('microphone').then((ok) => {
+          if (ok) this.p.feedback('info', 'Microphone allowed. Press the talk shortcut again.')
+          else this.p.feedback('error', 'Microphone access was declined. Allow Panda in System Settings, Privacy & Security, Microphone.', { retry: 'voice' })
+        })
+        return
+      }
+      if (status !== 'granted') {
+        this.p.feedback('error', 'Panda can’t use the microphone. Allow it in System Settings, Privacy & Security, Microphone.', { retry: 'voice' })
+        return
+      }
     }
     this.stopSpeaking()
     this.p.clearErrors('voice')

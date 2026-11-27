@@ -53,11 +53,20 @@ nsis:
   deleteAppDataOnUninstall: false
 
 mac:
-  target: dmg
+  # Built on Linux as a zipped .app (no DMG tooling or Apple signing there). Unsigned:
+  # first launch needs right-click > Open (see docs/mac.md). Build x64 and arm64 separately.
+  target:
+    - target: zip
   icon: build/icon.png
   category: public.app-category.productivity
+  # Window perching uses Win32/X11 only, so ship no koffi binary at all on macOS.
+  files:
+    - '!node_modules/koffi/build/**'
+    - '!node_modules/koffi/{src,doc,vendor}/**'
+  artifactName: Panda-${version}-mac-${arch}.${ext}
   extendInfo:
     LSUIElement: true
+    NSMicrophoneUsageDescription: Panda listens only while you hold the talk shortcut, and turns speech into text on this Mac.
 
 linux:
   target: AppImage
