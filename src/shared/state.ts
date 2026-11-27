@@ -3,7 +3,7 @@
 
 import { createNotebook, isObj, isStr, normaliseNotebook, num, type Ctx } from './notebook.ts'
 import {
-  DEFAULT_MODEL,
+  DEFAULT_MODELS,
   DEFAULT_SHORTCUT,
   DEFAULT_TALK_SHORTCUT,
   LIMITS,
@@ -16,6 +16,7 @@ import {
   type MemoryEntry,
   type MotionPreset,
   type PersistedState,
+  type RemoteProvider,
   type Runtime,
   type Settings,
   type SettingsPatch,
@@ -37,7 +38,8 @@ export const DEFAULT_ISLAND: IslandSettings = {
   tiles: [
     { id: 'chat', enabled: true },
     { id: 'timer', enabled: true },
-    { id: 'actions', enabled: true }
+    { id: 'actions', enabled: true },
+    { id: 'games', enabled: true }
   ],
   autoCollapseMs: 2500,
   hideInFullscreen: true
@@ -52,7 +54,9 @@ export const DEFAULT_SETTINGS: Settings = {
   island: DEFAULT_ISLAND,
   character: { size: 'medium', clickThrough: false, hidden: false, hideInFullscreen: true, glance: true },
   voice: { speakReplies: false },
-  chat: { provider: 'local', model: DEFAULT_MODEL, includeMemory: false },
+  chat: { provider: 'local', models: { ...DEFAULT_MODELS }, customBaseUrl: '', includeMemory: false },
+  games: { sound: true, volume: 0.7, slowPlayback: false, untimed: false },
+  appearance: { scrollbar: 'paper' },
   apps: []
 }
 
@@ -74,7 +78,7 @@ const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d)
 const oneOf = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d)
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const HEX = /^#[0-9a-f]{6}$/i
-const TILE_IDS: TileId[] = ['chat', 'timer', 'actions']
+const TILE_IDS: TileId[] = ['chat', 'timer', 'actions', 'games']
 const MOTIONS: MotionPreset[] = ['system', 'full', 'subtle', 'reduced']
 
 /** Accelerators are validated for shape here; main does the real registration. */
@@ -128,12 +132,38 @@ function normaliseApps(raw: unknown, base: AppShortcut[]): AppShortcut[] {
   return out
 }
 
+const MODEL_ID = /^[A-Za-z0-9._:/\-]{1,100}$/
+const PROVIDERS: RemoteProvider[] = ['claude', 'openai', 'groq', 'custom']
+
+function normaliseModels(ch: Record<string, unknown>, base: Record<RemoteProvider, string>): Record<RemoteProvider, string> {
+  const out = { ...base }
+  const m = isObj(ch.models) ? ch.models : {}
+  for (const p of PROVIDERS) if (isStr(m[p], 100) && (m[p] === '' || MODEL_ID.test(m[p] as string))) out[p] = m[p] as string
+  // v2.0 stored a single Claude model.
+  if (isStr(ch.model, 100) && MODEL_ID.test(ch.model) && !isObj(ch.models)) out.claude = ch.model
+  return out
+}
+
+/** https anywhere, or plain http only to this computer (local model servers). */
+export function isBaseUrl(v: string): boolean {
+  try {
+    const u = new URL(v)
+    if (u.username || u.password) return false
+    if (u.protocol === 'https:') return true
+    return u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
+  } catch {
+    return false
+  }
+}
+
 /** Merge `raw` over `base`, keeping only valid values. Used for disk data and IPC patches. */
 export function normaliseSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS): Settings {
   const r = isObj(raw) ? raw : {}
   const c = isObj(r.character) ? r.character : {}
   const v = isObj(r.voice) ? r.voice : {}
   const ch = isObj(r.chat) ? r.chat : {}
+  const g = isObj(r.games) ? r.games : {}
+  const ap = isObj(r.appearance) ? r.appearance : {}
   return {
     islandShortcut: isAcceleratorLike(r.islandShortcut) ? r.islandShortcut : base.islandShortcut,
     talkShortcut: isAcceleratorLike(r.talkShortcut) ? r.talkShortcut : base.talkShortcut,
@@ -150,10 +180,18 @@ export function normaliseSettings(raw: unknown, base: Settings = DEFAULT_SETTING
     },
     voice: { speakReplies: bool(v.speakReplies, base.voice.speakReplies) },
     chat: {
-      provider: oneOf(ch.provider, ['local', 'claude'] as const, base.chat.provider),
-      model: isStr(ch.model, 80) && /^[a-z0-9.\-]+$/.test(ch.model) ? ch.model : base.chat.model,
+      provider: oneOf(ch.provider, ['local', 'claude', 'openai', 'groq', 'custom'] as const, base.chat.provider),
+      models: normaliseModels(ch, base.chat.models),
+      customBaseUrl: isStr(ch.customBaseUrl, 300) && (ch.customBaseUrl === '' || isBaseUrl(ch.customBaseUrl)) ? ch.customBaseUrl.replace(/\/+$/, '') : base.chat.customBaseUrl,
       includeMemory: bool(ch.includeMemory, base.chat.includeMemory)
     },
+    games: {
+      sound: bool(g.sound, base.games.sound),
+      volume: typeof g.volume === 'number' && Number.isFinite(g.volume) ? Math.round(clamp(g.volume, 0, 1) * 100) / 100 : base.games.volume,
+      slowPlayback: bool(g.slowPlayback, base.games.slowPlayback),
+      untimed: bool(g.untimed, base.games.untimed)
+    },
+    appearance: { scrollbar: oneOf(ap.scrollbar, ['paper', 'system', 'bamboo'] as const, base.appearance.scrollbar) },
     apps: normaliseApps(r.apps, base.apps)
   }
 }
@@ -181,7 +219,7 @@ function normaliseMessages(raw: unknown): ChatMessage[] {
     const status = m.status === 'streaming' ? 'cancelled' : oneOf(m.status, ['done', 'error', 'cancelled'] as const, 'done')
     const msg: ChatMessage = { id: m.id, role: m.role, text: m.text, at: num(m.at, 0), status }
     if (m.via === 'typed' || m.via === 'voice' || m.via === 'island') msg.via = m.via
-    if (m.by === 'local' || m.by === 'claude') msg.by = m.by
+    if (['local', 'claude', 'openai', 'groq', 'custom'].includes(m.by as string)) msg.by = m.by as ChatMessage['by']
     if (isStr(m.error, 400)) msg.error = m.error
     out.push(msg)
   }

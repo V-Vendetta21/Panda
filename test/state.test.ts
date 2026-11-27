@@ -77,11 +77,12 @@ test('settings patches merge, validate, and ignore junk', () => {
   assert.deepEqual(s.island.tiles, [
     { id: 'actions', enabled: false },
     { id: 'chat', enabled: true },
-    { id: 'timer', enabled: true }
+    { id: 'timer', enabled: true },
+    { id: 'games', enabled: true }
   ])
-  s = applySettingsPatch(s, { motion: 'wild' as never, chat: { model: 'bad model!' } })
+  s = applySettingsPatch(s, { motion: 'wild' as never, chat: { models: { ...s.chat.models, openai: 'bad model!' } } })
   assert.equal(s.motion, 'system')
-  assert.equal(s.chat.model, DEFAULT_SETTINGS.chat.model)
+  assert.equal(s.chat.models.openai, DEFAULT_SETTINGS.chat.models.openai)
   s = applySettingsPatch(s, { island: { topOffset: 999 } })
   assert.equal(s.island.topOffset, 120)
   s = applySettingsPatch(s, { islandShortcut: 'rm -rf /' })

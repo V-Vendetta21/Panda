@@ -3,6 +3,7 @@ import { findLinks } from '../../../shared/notebook.ts'
 import type { Note } from '../../../shared/types.ts'
 import { hostOf, relativeTime } from '../common.ts'
 import type { Act } from './NotebookView.tsx'
+import { Sym } from '../symbols/Symbol.tsx'
 
 const api = window.panda
 
@@ -104,7 +105,7 @@ export function NoteItem({ note, act, compact = false, onPromoted }: Props) {
       <pre className={`note-text code${compact ? ' clamp' : ''}`}>{note.text}</pre>
     ) : (
       <p className={`note-text${compact ? ' clamp' : ''}${note.kind === 'done' ? ' done' : ''}`}>
-        {note.kind === 'done' && <span className="done-mark">✓ Done: </span>}
+        {note.kind === 'done' && <span className="done-mark"><Sym name="win" size={14} /> Done: </span>}
         {note.text}
       </p>
     )
@@ -144,7 +145,7 @@ export function NoteItem({ note, act, compact = false, onPromoted }: Props) {
               onClick={() => void api.openExternal(u)}
               title={`Open ${u} in your browser`}
             >
-              Open {hostOf(u)} ↗
+              Open {hostOf(u)} <Sym name="external" size={13} />
             </button>
           ))}
           <button className="btn small ghost" onClick={() => void copy()} aria-label="Copy as plain text">

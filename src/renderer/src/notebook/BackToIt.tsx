@@ -4,6 +4,7 @@ import { relativeTime } from '../common.ts'
 import pandaSrc from '../assets/panda.png'
 import type { Act } from './NotebookView.tsx'
 import { NoteItem } from './NoteItem.tsx'
+import { Sym } from '../symbols/Symbol.tsx'
 
 interface Props {
   project: Project
@@ -104,7 +105,7 @@ export function BackToIt({ project, notes, act, onAllNotes, onFocusCapture }: Pr
                 {error && <p className="field-error">{error}</p>}
                 <div className="note-actions">
                   <button className="btn small done-btn" onClick={() => void complete()}>
-                    ✓ Done
+                    <Sym name="win" size={14} /> Done
                   </button>
                   <button
                     className="btn small ghost"
@@ -145,7 +146,7 @@ export function BackToIt({ project, notes, act, onAllNotes, onFocusCapture }: Pr
             </>
           )}
           <button className="btn wide" onClick={onAllNotes}>
-            All notes ({notes.length}) <span aria-hidden>→</span>
+            All notes ({notes.length}) <Sym name="forward" size={14} />
           </button>
         </>
       )}

@@ -24,6 +24,7 @@ import {
   type SurfaceCtx
 } from '../companion/parts.tsx'
 import { ProgressRing } from '../vendor/layerwake/progress-ring.tsx'
+import { Sym } from '../symbols/Symbol.tsx'
 import { WaveformEqualizer } from '../vendor/layerwake/waveform-equalizer.tsx'
 import { MorphingPopover, MorphingPopoverContent, MorphingPopoverTrigger } from '../vendor/motion-primitives/morphing-popover.tsx'
 
@@ -66,14 +67,14 @@ function PillContent({ state, runtime, now, ctx, levels, simulateLevels }: Omit<
       </>
     )
   } else if (status.kind === 'error') {
-    body = <span className="pill-text error-text">⚠ {status.feedback.text}</span>
+    body = <span className="pill-text error-text"><Sym name="miss" size={15} /> {status.feedback.text}</span>
   } else if (status.kind === 'timer') {
     const t = status.timer
     const left = timerRemaining(t, now)
     const pct = t.state === 'done' ? 100 : ((t.durationMs - left) / t.durationMs) * 100
     body =
       t.state === 'done' ? (
-        <span className="pill-text">✓ {t.label || 'Timer'} done</span>
+        <span className="pill-text"><Sym name="win" size={15} /> {t.label || 'Timer'} done</span>
       ) : (
         <>
           <ProgressRing value={pct} label={`${formatClock(left)} left`} size={roomy ? 22 : 18} stroke={3} className="pill-ring" />
@@ -83,7 +84,7 @@ function PillContent({ state, runtime, now, ctx, levels, simulateLevels }: Omit<
         </>
       )
   } else if (status.kind === 'feedback') {
-    body = <span className="pill-text">{status.feedback.kind === 'success' ? '✓ ' : ''}{status.feedback.text}</span>
+    body = <span className="pill-text">{status.feedback.kind === 'success' && <Sym name="win" size={15} />} {status.feedback.text}</span>
   }
   return (
     <>

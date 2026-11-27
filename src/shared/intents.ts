@@ -189,4 +189,4 @@ export function localReply(topic: SmallTalk, pick = Math.random()): string {
 }
 
 export const OFFLINE_FALLBACK =
-  'I only do timers, memory, notes and apps on my own. Turn on Claude in Settings → Chat for open-ended questions.'
+  'I only do timers, memory, notes and apps on my own. For open-ended questions, connect a chat provider in Settings, under Voice and chat.'

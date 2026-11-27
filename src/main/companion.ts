@@ -22,7 +22,7 @@ import {
   timerRemaining,
   updateMemory
 } from '../shared/state.ts'
-import { LIMITS, type Action, type ActionResult, type ChatMessage, type PersistedState, type Rps, type Surface } from '../shared/types.ts'
+import { LIMITS, type Action, type ChatProvider, type ActionResult, type ChatMessage, type PersistedState, type Rps, type Surface } from '../shared/types.ts'
 import type { Panda } from './app.ts'
 import type { IslandController } from './island.ts'
 import { describeError, streamReply } from './llm.ts'
@@ -243,7 +243,7 @@ export class Companion {
   }
 
   /** Panda says something (and speaks it, if spoken replies are on). */
-  private async say(text: string, surface: Surface | null, by: 'local' | 'claude' = 'local'): Promise<void> {
+  private async say(text: string, surface: Surface | null, by: ChatProvider = 'local'): Promise<void> {
     await this.append({ id: randomUUID(), role: 'panda', text, at: Date.now(), status: 'done', by })
     if (surface || this.p.runtime.voice.surface) this.voice.speak(text)
   }
@@ -307,11 +307,11 @@ export class Companion {
         case 'memory.list': {
           const list = this.p.state.memory
           if (!list.length) return reply('Nothing yet. Say “remember that …” and I’ll keep it.')
-          return reply(`I remember: ${list.slice(-5).map((m) => m.text).join('; ')}.${list.length > 5 ? ' (More in Settings → Memory.)' : ''}`)
+          return reply(`I remember: ${list.slice(-5).map((m) => m.text).join('; ')}.${list.length > 5 ? ' (More in Settings, under Memory.)' : ''}`)
         }
         case 'memory.forget': {
           const m = findMemory(this.p.state.memory, intent.query)
-          if (!m) return reply('I couldn’t find that in my memory. Settings → Memory lists everything.')
+          if (!m) return reply('I couldn’t find that in my memory. Settings lists everything, under Memory.')
           await this.run({ type: 'memory.forget', id: m.id }, surface)
           return reply(`Forgotten: “${m.text}”.`)
         }
@@ -325,7 +325,7 @@ export class Companion {
         case 'app.open': {
           const q = intent.name.toLowerCase()
           const appEntry = this.p.state.settings.apps.find((x) => x.name.toLowerCase() === q) ?? this.p.state.settings.apps.find((x) => x.name.toLowerCase().includes(q) || q.includes(x.name.toLowerCase()))
-          if (!appEntry) return reply(`“${intent.name}” isn’t in my app list. Add it in Settings → Quick actions.`)
+          if (!appEntry) return reply(`“${intent.name}” isn’t in my app list. Add it in Settings, under Quick actions.`)
           this.requestLaunch(appEntry.id)
           return reply(`Open ${appEntry.name}? Confirm to launch it.`)
         }
@@ -350,7 +350,8 @@ export class Companion {
 
   private async askClaude(_question: string, surface: Surface | null, fromVoice: boolean): Promise<void> {
     const settings = this.p.state.settings
-    if (settings.chat.provider !== 'claude' || !this.p.runtime.hasClaudeKey) {
+    const provider = settings.chat.provider
+    if (provider === 'local' || !this.p.runtime.keys[provider]) {
       await this.say(OFFLINE_FALLBACK, surface)
       if (fromVoice) this.afterAction(surface)
       return
@@ -362,12 +363,13 @@ export class Companion {
     this.p.runtime.requestId = id
     if (fromVoice) this.voice.thinking(true)
     this.p.changed()
-    await this.append({ id: replyId, role: 'panda', text: '', at: Date.now(), status: 'streaming', by: 'claude' })
+    await this.append({ id: replyId, role: 'panda', text: '', at: Date.now(), status: 'streaming', by: provider })
     if (this.request?.id !== id) return // cancelled before it even started
     const history = this.p.state.chat.messages.filter((m) => m.id !== replyId).slice(-12)
     let last = 0
     try {
-      const result = await streamReply(settings.chat.model, history, settings.chat.includeMemory ? this.p.state.memory : null, {
+      const cfg = { provider, model: settings.chat.models[provider], customBaseUrl: settings.chat.customBaseUrl }
+      const result = await streamReply(cfg, history, settings.chat.includeMemory ? this.p.state.memory : null, {
         signal: abort.signal,
         onText: (t) => {
           // Ignore anything from a request that was cancelled or replaced.
@@ -387,7 +389,7 @@ export class Companion {
       if (fromVoice) this.afterAction(surface)
     } catch (err) {
       if (this.request?.id !== id) return // cancelled or superseded: stale
-      const message = describeError(err)
+      const message = describeError(err, provider)
       await this.patchMessage(replyId, { status: 'error', error: message })
       this.finishRequest(id, fromVoice)
       this.p.feedback('error', message, { retry: 'chat' })

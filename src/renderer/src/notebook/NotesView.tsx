@@ -3,6 +3,7 @@ import { searchNotes } from '../../../shared/notebook.ts'
 import type { Note, Project } from '../../../shared/types.ts'
 import type { Act } from './NotebookView.tsx'
 import { NoteItem } from './NoteItem.tsx'
+import { Sym } from '../symbols/Symbol.tsx'
 
 interface Props {
   project: Project
@@ -26,7 +27,7 @@ export function NotesView({ project, notes, act, onBack, resetTick }: Props) {
     <section className="notes-view" aria-labelledby="notes-title">
       <div className="view-head">
         <button className="btn small ghost" onClick={onBack}>
-          ← Back to it
+          <Sym name="back" size={14} /> Back to it
         </button>
         <h2 id="notes-title" className="section-title">
           All notes

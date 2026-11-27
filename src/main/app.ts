@@ -42,7 +42,7 @@ export class Panda {
       },
       displays: [],
       fullscreen: false,
-      hasClaudeKey: false,
+      keys: { claude: false, openai: false, groq: false, custom: false },
       secureStorage: false,
       geometry: geometry.name,
       pendingLaunch: null,

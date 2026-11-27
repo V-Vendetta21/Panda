@@ -27,14 +27,14 @@ import { displayAccelerator } from '../shared/accelerator.ts'
 import { parseAction } from '../shared/actions.ts'
 import { isSafeExternalUrl } from '../shared/notebook.ts'
 import { isAcceleratorLike } from '../shared/state.ts'
-import { IPC, LIMITS, type ShortcutStatus, type Surface, type VoiceEvent } from '../shared/types.ts'
+import { IPC, LIMITS, type RemoteProvider, type ShortcutStatus, type Surface, type VoiceEvent } from '../shared/types.ts'
 import { Panda, setReducedFromRenderer } from './app.ts'
 import { BubbleController, markQuitting } from './bubble.ts'
 import { BuddyController } from './buddy.ts'
 import { Companion } from './companion.ts'
 import { createGeometry } from './geometry/index.ts'
 import { IslandController } from './island.ts'
-import { clearKey, loadKey, saveKey, secureStorageAvailable, testConnection } from './llm.ts'
+import { clearKey, keyStatus, saveKey, secureStorageAvailable, testConnection } from './llm.ts'
 import { Store } from './store.ts'
 import { VoiceController } from './voice.ts'
 import { createAppWindow, resourcesDir } from './windows.ts'
@@ -370,20 +370,25 @@ function registerIpc(): void {
     return true
   })
   ipcMain.on(IPC.openDataFolder, (e) => senderIs(e, 'app') && shell.showItemInFolder(panda.runtime.dataFile))
-  ipcMain.handle(IPC.saveKey, async (e, key: unknown) => {
-    if (!senderIs(e, 'app') || typeof key !== 'string' || key.length > 300) return { ok: false, error: 'Not allowed.' }
-    const r = await saveKey(key)
-    panda.runtime.hasClaudeKey = !!(await loadKey())
+  const isProvider = (v: unknown): v is RemoteProvider => v === 'claude' || v === 'openai' || v === 'groq' || v === 'custom'
+  ipcMain.handle(IPC.saveKey, async (e, provider: unknown, key: unknown) => {
+    if (!senderIs(e, 'app') || !isProvider(provider) || typeof key !== 'string' || key.length > 400) return { ok: false, error: 'Not allowed.' }
+    const r = await saveKey(provider, key)
+    panda.runtime.keys = await keyStatus()
     panda.changed()
     return r
   })
-  ipcMain.handle(IPC.clearKey, async (e) => {
-    if (!senderIs(e, 'app')) return
-    await clearKey()
-    panda.runtime.hasClaudeKey = false
+  ipcMain.handle(IPC.clearKey, async (e, provider: unknown) => {
+    if (!senderIs(e, 'app') || !isProvider(provider)) return
+    await clearKey(provider)
+    panda.runtime.keys = await keyStatus()
     panda.changed()
   })
-  ipcMain.handle(IPC.testClaude, async (e) => (senderIs(e, 'app') ? testConnection(panda.state.settings.chat.model) : { ok: false, message: 'Not allowed.' }))
+  ipcMain.handle(IPC.testClaude, async (e, provider: unknown) => {
+    if (!senderIs(e, 'app') || !isProvider(provider)) return { ok: false, message: 'Not allowed.' }
+    const c = panda.state.settings.chat
+    return testConnection({ provider, model: c.models[provider], customBaseUrl: c.customBaseUrl })
+  })
   // buddy
   ipcMain.on(IPC.buddyDrag, (e, phase: unknown, pt: unknown) => {
     if (!senderIs(e, 'buddy')) return
@@ -459,7 +464,7 @@ async function start(): Promise<void> {
   panda = new Panda(store, geometry, store.file)
   harden()
   panda.runtime.secureStorage = secureStorageAvailable()
-  panda.runtime.hasClaudeKey = !!(await loadKey())
+  panda.runtime.keys = await keyStatus()
 
   buddy = new BuddyController(panda)
   island = new IslandController(panda)

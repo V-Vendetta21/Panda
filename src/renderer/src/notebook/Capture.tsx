@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import type { Project } from '../../../shared/types.ts'
 import type { Act } from './NotebookView.tsx'
+import { Sym } from '../symbols/Symbol.tsx'
 
 type Status = { kind: 'saved'; text: string } | { kind: 'error'; text: string; retry: () => void } | { kind: 'hint'; text: string }
 
@@ -96,7 +97,7 @@ export function Capture({ ref, project, draft, setDraft, act, hasNextStep, isMac
         </span>
       </div>
       <div className="status-line" role="status" aria-live="polite">
-        {status?.kind === 'saved' && <span className="saved">✓ {status.text}</span>}
+        {status?.kind === 'saved' && <span className="saved"><Sym name="win" size={14} /> {status.text}</span>}
         {status?.kind === 'hint' && <span className="hint">{status.text}</span>}
         {status?.kind === 'error' && (
           <span className="error">

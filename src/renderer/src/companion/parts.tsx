@@ -11,6 +11,7 @@ import { ToastStack } from '../vendor/layerwake/toast-stack.tsx'
 import { WaveformEqualizer } from '../vendor/layerwake/waveform-equalizer.tsx'
 import { AnimatedGroup } from '../vendor/motion-primitives/animated-group.tsx'
 import { SlidingNumber } from '../vendor/motion-primitives/sliding-number.tsx'
+import { Sym } from '../symbols/Symbol.tsx'
 
 export type Act = (a: Action) => void
 
@@ -387,7 +388,7 @@ export function LaunchConfirm({ runtime, ctx }: { runtime: Runtime; ctx: Surface
   )
 }
 
-const RPS_LABEL = { rock: 'Rock ✊', paper: 'Paper ✋', scissors: 'Scissors ✌️' } as const
+const RPS_LABEL = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' } as const
 const RPS_LINE = { win: 'You win. Fine.', lose: 'I win. As expected.', draw: 'Draw. Again?' } as const
 
 export function RpsGame({ runtime, ctx }: { runtime: Runtime; ctx: SurfaceCtx }) {
@@ -397,8 +398,8 @@ export function RpsGame({ runtime, ctx }: { runtime: Runtime; ctx: SurfaceCtx })
     <div className="rps" role="group" aria-label="Rock paper scissors">
       <div className="rps-row">
         {(['rock', 'paper', 'scissors'] as const).map((c) => (
-          <button key={c} className="tile" onClick={() => ctx.act({ type: 'rps.play', choice: c })}>
-            {RPS_LABEL[c]}
+          <button key={c} className="tile with-sym" onClick={() => ctx.act({ type: 'rps.play', choice: c })}>
+            <Sym name={c} size={18} /> {RPS_LABEL[c]}
           </button>
         ))}
         <button className="btn small ghost" onClick={() => ctx.act({ type: 'rps.close' })} aria-label="Close the game">
@@ -406,6 +407,7 @@ export function RpsGame({ runtime, ctx }: { runtime: Runtime; ctx: SurfaceCtx })
         </button>
       </div>
       <p className="rps-result" aria-live="polite">
+        {last && <Sym name={last.result === 'lose' ? 'miss' : 'win'} size={16} />}{' '}
         {last ? `You: ${last.you}. Panda: ${last.panda}. ${RPS_LINE[last.result]}` : 'Best of one. No pressure.'}
       </p>
     </div>

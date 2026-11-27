@@ -41,7 +41,7 @@ export type EffectiveMotion = 'full' | 'subtle' | 'reduced'
 export type MascotSize = 'small' | 'medium' | 'large'
 export type IslandVisibility = 'always' | 'activity' | 'off'
 export type IslandPlacementMode = 'primary' | 'follow' | 'display'
-export type TileId = 'chat' | 'timer' | 'actions'
+export type TileId = 'chat' | 'timer' | 'actions' | 'games'
 
 export interface IslandSettings {
   visibility: IslandVisibility
@@ -77,7 +77,21 @@ export interface AppShortcut {
   path: string
 }
 
-export type ChatProvider = 'local' | 'claude'
+/** Remote chat services Panda can use with your own API key. */
+export type RemoteProvider = 'claude' | 'openai' | 'groq' | 'custom'
+export type ChatProvider = 'local' | RemoteProvider
+export type ScrollbarStyle = 'paper' | 'system' | 'bamboo'
+
+export interface GameSettings {
+  /** Game sound effects (their own toggle, under Panda's quiet mode and volume). */
+  sound: boolean
+  /** Master volume for Panda's sounds, 0..1. */
+  volume: number
+  /** Pawprint Pattern plays the trail back more slowly. */
+  slowPlayback: boolean
+  /** Ink Catch waits for you instead of timing drops. */
+  untimed: boolean
+}
 
 export interface Settings {
   islandShortcut: string
@@ -88,7 +102,16 @@ export interface Settings {
   island: IslandSettings
   character: CharacterSettings
   voice: { speakReplies: boolean }
-  chat: { provider: ChatProvider; model: string; includeMemory: boolean }
+  chat: {
+    provider: ChatProvider
+    /** Model per remote provider. */
+    models: Record<RemoteProvider, string>
+    /** Base URL for the "custom" OpenAI-compatible provider. */
+    customBaseUrl: string
+    includeMemory: boolean
+  }
+  games: GameSettings
+  appearance: { scrollbar: ScrollbarStyle }
   apps: AppShortcut[]
 }
 
@@ -238,7 +261,8 @@ export interface Runtime {
   shortcuts: { island: ShortcutStatus; talk: ShortcutStatus }
   displays: DisplayInfo[]
   fullscreen: boolean
-  hasClaudeKey: boolean
+  /** Which remote providers have a saved key. */
+  keys: Record<RemoteProvider, boolean>
   secureStorage: boolean
   geometry: string
   pendingLaunch: PendingLaunch | null
@@ -331,9 +355,9 @@ export interface PandaApi {
   openExternal(url: string): Promise<boolean>
   copyText(text: string): Promise<boolean>
   openDataFolder(): void
-  saveClaudeKey(key: string): Promise<{ ok: boolean; error?: string }>
-  clearClaudeKey(): Promise<void>
-  testClaude(): Promise<{ ok: boolean; message: string }>
+  saveKey(provider: RemoteProvider, key: string): Promise<{ ok: boolean; error?: string }>
+  clearKey(provider: RemoteProvider): Promise<void>
+  testProvider(provider: RemoteProvider): Promise<{ ok: boolean; message: string; models?: string[] }>
   onFocusComposer(cb: () => void): () => void
   onAppSection(cb: (section: string) => void): () => void
   // buddy
@@ -428,3 +452,16 @@ export const LIMITS = {
 export const DEFAULT_SHORTCUT = 'Control+Shift+Space'
 export const DEFAULT_TALK_SHORTCUT = 'Control+Alt+Space'
 export const DEFAULT_MODEL = 'claude-opus-5-5'
+export const DEFAULT_MODELS: Record<RemoteProvider, string> = {
+  claude: DEFAULT_MODEL,
+  openai: 'gpt-5.5',
+  groq: 'llama-3.3-70b-versatile',
+  custom: ''
+}
+export const PROVIDER_LABEL: Record<ChatProvider, string> = {
+  local: 'Local',
+  claude: 'Claude',
+  openai: 'OpenAI',
+  groq: 'Groq',
+  custom: 'Custom'
+}

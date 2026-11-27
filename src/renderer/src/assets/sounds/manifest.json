@@ -1,0 +1,54 @@
+{
+  "paper-open": {
+    "seconds": 0.25,
+    "peak_db": -6.0
+  },
+  "bamboo-tap": {
+    "seconds": 0.15,
+    "peak_db": -8.0
+  },
+  "tile-flip": {
+    "seconds": 0.25,
+    "peak_db": -6.0
+  },
+  "stamp": {
+    "seconds": 0.2,
+    "peak_db": -7.0
+  },
+  "ink-catch": {
+    "seconds": 0.2,
+    "peak_db": -7.0
+  },
+  "miss": {
+    "seconds": 0.25,
+    "peak_db": -12.0
+  },
+  "clear": {
+    "seconds": 0.75,
+    "peak_db": -9.0
+  },
+  "panda-nod": {
+    "seconds": 0.3,
+    "peak_db": -9.0
+  },
+  "stamp-1": {
+    "seconds": 0.22,
+    "peak_db": -7.0,
+    "pitch": 0.84
+  },
+  "stamp-2": {
+    "seconds": 0.22,
+    "peak_db": -7.0,
+    "pitch": 1.0
+  },
+  "stamp-3": {
+    "seconds": 0.22,
+    "peak_db": -7.0,
+    "pitch": 1.26
+  },
+  "stamp-4": {
+    "seconds": 0.22,
+    "peak_db": -7.0,
+    "pitch": 1.5
+  }
+}

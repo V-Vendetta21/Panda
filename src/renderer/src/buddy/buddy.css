@@ -288,6 +288,7 @@ body.dragging {
 .fx > span {
   position: absolute;
   display: none;
+  line-height: 0;
   font-family: var(--font, 'Segoe UI', sans-serif);
   font-weight: 800;
   color: var(--ink);
@@ -324,26 +325,15 @@ body.dragging {
 }
 [data-pose='thinking'] .dots {
   display: flex;
-  gap: 3px;
   left: 98px;
   top: 0;
-  padding: 3px 6px;
+  padding: 1px 4px;
   border: 2px solid var(--ink);
   border-radius: 10px;
   background: #fbf6f0;
 }
-.dots i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--ink);
+.dots .sym {
   animation: think 1s ease-in-out infinite;
-}
-.dots i:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.dots i:nth-child(3) {
-  animation-delay: 0.3s;
 }
 @keyframes think {
   50% {

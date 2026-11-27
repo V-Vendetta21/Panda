@@ -11,6 +11,7 @@ import pandaSrc from '../assets/panda.png'
 import baseSrc from '../assets/panda-base.png'
 import pupilsSrc from '../assets/panda-pupils.png'
 import rig from '../assets/rig.json'
+import { Sym } from '../symbols/Symbol.tsx'
 
 const ALPHA_HIT = 60
 const DRAG_THRESHOLD = 5
@@ -237,11 +238,11 @@ export function Buddy() {
         </div>
         <div className="fx" aria-hidden="true">
           <span className="zzz">z<span>z</span><span>z</span></span>
-          <span className="dots"><i /><i /><i /></span>
-          <span className="waves">((</span>
-          <span className="talk-marks">♪</span>
-          <span className="hearts">♥</span>
-          <span className="sweat">💧</span>
+          <span className="dots"><Sym name="thinking" size={16} /></span>
+          <span className="waves"><Sym name="listening" size={18} /></span>
+          <span className="talk-marks"><Sym name="note" size={16} /></span>
+          <span className="hearts"><Sym name="win" size={18} /></span>
+          <span className="sweat"><Sym name="drop" size={12} /></span>
           <span className="whoosh">| |</span>
         </div>
       </div>
