@@ -54,6 +54,17 @@ The installer is per-user and needs no admin rights. It's unsigned, so SmartScre
 You can also get an installer without a local toolchain: run the **Build** workflow from the
 repository's Actions tab. Its `windows-installer` job uploads `Panda-Setup-*.exe` as an artifact.
 
+**Building the installer on Linux or macOS (no Wine).** electron-builder's NSIS target needs Wine
+off Windows. `npm run dist:win:nsis` avoids that: it packages the Windows app with
+electron-builder, then compiles [`build/installer.nsi`](build/installer.nsi) with a native
+`makensis` (`apt install nsis` or `brew install makensis`). The result is the same kind of
+per-user installer: Start-menu shortcut, Apps & Features entry, "Start Panda now" on the last
+page. Its uninstaller removes only the files it installed and keeps your notes.
+
+```bash
+npm run dist:win:nsis
+```
+
 Optional, end-to-end run of the real app (it launches Panda, so close any running copy first):
 
 ```powershell
@@ -142,9 +153,12 @@ Everything below was run in a Linux container (Xvfb virtual display), not on Win
   failed disk write that keeps the draft and recovers with Retry.
 - The packaged app (`electron-builder --dir`) was launched and checked: pages load from `app.asar`
   with the CSP, resources are found, and the hotkey works.
-- The Windows app bundle (`dist\win-unpacked`) was built here. The NSIS **installer** step needs
-  Wine on Linux, and Wine crashes in this container, so the installer itself hasn't been built yet.
-  Build it on Windows (`npm run dist:win`) or with the Actions workflow.
+- The Windows app (`dist\win-unpacked\Panda.exe`) was built here and inspected: Panda's icon in 9
+  sizes, version info, and all six fuses set. The installer `Panda-Setup-0.1.0.exe` was built
+  with `npm run dist:win:nsis`, because Wine crashes in this container. It was checked
+  statically: 7-Zip extracts a payload byte-identical to the tested app folder plus the
+  uninstaller; it requests no admin (`asInvoker`); and the panda artwork is in its pages. It has
+  **not been run on Windows**.
 
 ### Still needs a Windows test
 
@@ -160,7 +174,8 @@ These depend on Windows itself and can't be exercised on Linux:
 4. **Shell integration.** The real tray icon and its click; the "shortcut is taken" notification;
    *Start Panda when I sign in*; Windows' *Animation effects* off → Panda reduces motion when set
    to *Match my system setting*.
-5. **Installer.** Install, Start-menu shortcut, uninstall, and data kept across reinstall.
+5. **Installer.** Install, Start-menu shortcut, the Apps & Features entry, upgrading over a running
+   Panda, uninstall, and data kept across reinstall.
 
 ### Windows smoke test (about 5 minutes)
 

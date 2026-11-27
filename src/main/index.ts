@@ -399,8 +399,28 @@ function harden(): void {
 
 // ---------------------------------------------------------------- startup
 
+const APP_ID = 'app.panda.desktop'
+
+/**
+ * Windows shows toast notifications only for apps whose Start-menu shortcut carries the
+ * app's AppUserModelID. Stamp it onto the installer's shortcut if it's missing.
+ */
+function ensureStartMenuAppId(): void {
+  if (process.platform !== 'win32' || !app.isPackaged) return
+  const lnk = join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Panda.lnk')
+  try {
+    const current = shell.readShortcutLink(lnk)
+    if (current.appUserModelId !== APP_ID) {
+      shell.writeShortcutLink(lnk, 'update', { ...current, target: process.execPath, appUserModelId: APP_ID })
+    }
+  } catch {
+    // No shortcut (portable run, or removed by the user): nothing to do.
+  }
+}
+
 async function start(): Promise<void> {
   harden()
+  ensureStartMenuAppId()
   store = new Store(join(app.getPath('userData'), 'panda-data.json'), () => ({ now: Date.now(), newId: randomUUID }))
   const { recovered } = await store.load()
   registerIpc()
@@ -474,7 +494,7 @@ async function start(): Promise<void> {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  if (process.platform === 'win32') app.setAppUserModelId('app.panda.desktop')
+  if (process.platform === 'win32') app.setAppUserModelId(APP_ID)
   app.on('second-instance', () => showPanel('home', true))
   app.on('before-quit', () => {
     quitting = true

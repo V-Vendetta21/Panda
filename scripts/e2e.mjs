@@ -118,7 +118,7 @@ try {
   step('Launch')
   const wa = (await a.hook('workAreas'))[0]
   const bb0 = await a.hook('buddyBounds')
-  check(await a.hook('buddyVisible'), 'buddy is visible at launch')
+  check(await until(() => a.hook('buddyVisible')), 'buddy is visible at launch')
   check(
     bb0.x + bb0.width <= wa.x + wa.width && bb0.y + bb0.height <= wa.y + wa.height && bb0.x > wa.width / 2,
     'buddy starts bottom-right inside the work area',

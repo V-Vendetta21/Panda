@@ -7,6 +7,7 @@ Output:
   src/renderer/src/assets/panda-pupils.png   pupils only (layered on top for blinking)
   src/renderer/src/assets/rig.json           pupil box, used as the blink pivot
   build/icon.png, build/icon.ico             app / installer icon
+  build/installer-sidebar.bmp, -header.bmp   NSIS installer artwork
   resources/tray.png, tray@2x.png, tray.ico  tray icon (16 / 32 px, multi-size .ico for Windows)
   resources/icon.png                         window icon
 
@@ -139,6 +140,26 @@ def small_icon(im: Image.Image, size: int) -> Image.Image:
     return icon
 
 
+def installer_bitmaps(full: Image.Image) -> None:
+    """Sidebar (welcome/finish pages) and header bitmaps for the NSIS installer: 24-bit BMP."""
+    cream = (246, 236, 229)
+    ink = (42, 44, 59)
+    side = Image.new("RGB", (164, 314), cream)
+    panda = square(full, 132, margin=0.0)
+    side.paste(panda, ((164 - 132) // 2, 314 - 132 - 34), panda)
+    # a bamboo-green baseline, like the panel's primary button
+    for y in range(314 - 26, 314 - 22):
+        for x in range(20, 144):
+            side.putpixel((x, y), (85, 116, 70))
+    for y in range(0, 314):
+        side.putpixel((163, y), ink)
+    side.save(OUT_BUILD / "installer-sidebar.bmp")
+    header = Image.new("RGB", (150, 57), cream)
+    small = square(full, 49, margin=0.0)
+    header.paste(small, (150 - 49 - 6, 4), small)
+    header.save(OUT_BUILD / "installer-header.bmp")
+
+
 def main() -> None:
     for d in (OUT_ART, OUT_BUILD, OUT_RES):
         d.mkdir(parents=True, exist_ok=True)
@@ -174,6 +195,7 @@ def main() -> None:
     tray_frames = [small_icon(full, s) for s in tray_sizes]
     tray_frames[-1].save(OUT_RES / "tray.ico", sizes=[(s, s) for s in tray_sizes], append_images=tray_frames[:-1])
     small_icon(full, 16).save(OUT_RES / "tray.png")
+    installer_bitmaps(full)
     small_icon(full, 32).save(OUT_RES / "tray@2x.png")
     print("sprite", size, "pupils", pbox, "->", OUT_ART)
 
