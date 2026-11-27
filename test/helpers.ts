@@ -1,4 +1,4 @@
-import type { Ctx } from '../src/shared/domain.ts'
+import type { Ctx } from '../src/shared/notebook.ts'
 
 /** Deterministic clock + ids for tests. */
 export function testCtx(start = 1_700_000_000_000): () => Ctx {

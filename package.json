@@ -1,8 +1,8 @@
 {
   "name": "panda",
   "productName": "Panda",
-  "version": "0.1.0",
-  "description": "A desktop buddy that helps you pick up where you left off.",
+  "version": "0.2.0",
+  "description": "A desktop companion that perches on your windows, with Panda Island for chat, push-to-talk and timers.",
   "main": "./out/main/index.js",
   "author": "Panda",
   "license": "UNLICENSED",
@@ -12,8 +12,8 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "dev": "node scripts/fetch-models.mjs && electron-vite dev",
+    "build": "node scripts/fetch-models.mjs && electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "node --test \"test/**/*.test.ts\"",
@@ -22,9 +22,12 @@
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "dist:win:nsis": "npm run build && electron-builder --win dir --x64 && node scripts/make-installer.mjs",
     "dist:dir": "npm run build && electron-builder --dir",
-    "assets": "python scripts/build_assets.py"
+    "assets": "python scripts/build_assets.py",
+    "models": "node scripts/fetch-models.mjs"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.13.0",
+    "@huggingface/transformers": "^4.3.1",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -32,9 +35,13 @@
     "electron": "^45.5.0",
     "electron-builder": "^26.18.1",
     "electron-vite": "^6.0.0",
+    "motion": "^14.13.0",
     "react": "^19.2.9",
     "react-dom": "^19.2.9",
     "typescript": "^5.9.3",
     "vite": "^8.3.8"
+  },
+  "dependencies": {
+    "koffi": "^2.16.4"
   }
 }

@@ -4,8 +4,9 @@
 
 import { promises as fsp } from 'node:fs'
 import { dirname } from 'node:path'
-import { applyAction, createInitialState, normaliseState, type Ctx } from '../shared/domain.ts'
-import type { Action, PersistedState } from '../shared/types.ts'
+import type { Ctx } from '../shared/notebook.ts'
+import { createInitialState, normaliseState } from '../shared/state.ts'
+import type { PersistedState } from '../shared/types.ts'
 
 export interface StoreFs {
   readFile(path: string, enc: 'utf8'): Promise<string>
@@ -33,8 +34,12 @@ export class Store {
     return this.current
   }
 
-  /** Load from disk. A missing file starts fresh; an unreadable one is set aside, not overwritten. */
-  async load(): Promise<{ recovered: boolean }> {
+  /**
+   * Load from disk. A missing file starts fresh; an unreadable one is set aside, not
+   * overwritten. A v1 file is copied to panda-data.v1-backup.json (once) before the
+   * migrated v2 state is written back.
+   */
+  async load(): Promise<{ recovered: boolean; migrated: boolean }> {
     let raw: string | null = null
     try {
       raw = await this.fs.readFile(this.file, 'utf8')
@@ -44,31 +49,43 @@ export class Store {
     if (raw === null) {
       this.current = createInitialState(this.ctx())
       await this.write(this.current).catch(() => {})
-      return { recovered: false }
+      return { recovered: false, migrated: false }
     }
+    let parsed: unknown
     try {
-      this.current = normaliseState(JSON.parse(raw), this.ctx())
-      return { recovered: false }
+      parsed = JSON.parse(raw)
     } catch {
+      parsed = undefined
+    }
+    if (parsed !== undefined) {
+      this.current = normaliseState(parsed, this.ctx())
+      const wasV1 = typeof parsed === 'object' && parsed !== null && (parsed as { version?: unknown }).version !== 2
+      if (wasV1) {
+        const backup = this.file.replace(/\.json$/, '') + '.v1-backup.json'
+        let exists = true
+        try {
+          await this.fs.readFile(backup, 'utf8')
+        } catch {
+          exists = false
+        }
+        if (!exists) await this.fs.writeFile(backup, raw, 'utf8')
+        await this.write(this.current)
+      }
+      return { recovered: false, migrated: wasV1 }
+    }
+    {
       const aside = `${this.file}.corrupt-${Date.now()}`
       await this.fs.rename(this.file, aside).catch(() => {})
       this.current = createInitialState(this.ctx())
       await this.write(this.current).catch(() => {})
-      return { recovered: true }
+      return { recovered: true, migrated: false }
     }
   }
 
-  /** Apply an action and persist it. Throws (and keeps the old state) if either step fails. */
-  dispatch(action: Action): Promise<{ state: PersistedState; createdId?: string }> {
-    return this.exclusive(async () => {
-      const result = applyAction(this.current, action, this.ctx())
-      await this.write(result.state)
-      this.current = result.state
-      return result
-    })
-  }
-
-  /** Persist a state change that isn't a user action (e.g. buddy position). */
+  /**
+   * Compute the next state and persist it. Throws (keeping the old state) if `fn`
+   * throws or the write fails, so memory and disk never disagree.
+   */
   update(fn: (s: PersistedState) => PersistedState): Promise<PersistedState> {
     return this.exclusive(async () => {
       const next = fn(this.current)

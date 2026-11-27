@@ -6,3 +6,6 @@ dist/
 test-results/
 .e2e/
 *.tsbuildinfo
+# fetched by `npm run models`
+resources/models/
+resources/ort/

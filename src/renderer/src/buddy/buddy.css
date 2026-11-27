@@ -9,38 +9,89 @@ body,
   user-select: none;
   -webkit-user-select: none;
 }
-
 body.hot {
-  cursor: pointer;
+  cursor: grab;
 }
 body.dragging {
   cursor: grabbing;
 }
 
+/* The scene is drawn at medium size and scaled to the mascot size setting. */
 .stage {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 6px;
-  box-sizing: border-box;
+  --ink: #2a2c3b;
+  --patch: #3a3a4c;
+  --cream: #f6ece5;
+}
+.scene {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 132px;
+  height: 172px;
+  transform: scale(var(--s, 1));
+  transform-origin: 0 0;
+}
+.shadow {
+  position: absolute;
+  left: 36px;
+  top: 160px;
+  width: 60px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(20, 20, 30, 0.18);
+  filter: blur(2px);
+}
+[data-pose='perched'] .shadow,
+[data-pose='pickedUp'] .shadow,
+[data-pose='falling'] .shadow {
+  display: none;
 }
 
-.pose,
-.nod {
-  transform-origin: 50% 100%;
-  will-change: transform;
+.body {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.body path,
+.body ellipse {
+  stroke: var(--ink);
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.leg path,
+.arm path {
+  fill: var(--patch);
+}
+.pad {
+  fill: #5b5b6e;
+  stroke-width: 0;
+}
+.torso {
+  fill: var(--cream);
+}
+.belly {
+  fill: #fbf6f0;
+  stroke-width: 0 !important;
+  pointer-events: none; /* the torso underneath is the hit area */
+}
+.pad {
+  pointer-events: none;
 }
 
+.head {
+  position: absolute;
+  transform-origin: 50% 92%;
+  filter: drop-shadow(0 1.5px 1.5px rgba(30, 31, 44, 0.25));
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 .face {
   position: relative;
-  width: 100px;
-  aspect-ratio: 512 / 444;
-  /* a soft contact shadow so the sticker sits on the desktop */
-  filter: drop-shadow(0 2px 2px rgba(30, 31, 44, 0.28));
+  width: 100%;
+  height: 100%;
 }
-
 .face img {
   position: absolute;
   inset: 0;
@@ -48,14 +99,302 @@ body.dragging {
   height: 100%;
   pointer-events: none;
 }
-
-/* Default pose is the cleaned original. The layered rig only shows during a blink. */
+/* Default pose is the cleaned original; the pupil rig is only used to move or close the eyes. */
 .face .layer {
   visibility: hidden;
 }
-.face.blinking .layer {
+.face.eyes-closed .layer,
+.stage:not([data-motion='reduced']) .face .layer {
   visibility: visible;
 }
-.face.blinking .sprite {
+.stage:not([data-motion='reduced']) .face .sprite {
   visibility: hidden;
+}
+.face .pupils {
+  transform: translate(calc(var(--gx, 0) * 3px), calc(var(--gy, 0) * 2px));
+  transition: transform 160ms ease-out;
+}
+.face.eyes-closed .pupils {
+  transform: translate(calc(var(--gx, 0) * 3px), 1px) scaleY(0.12);
+  transition-duration: 70ms;
+}
+
+.leg,
+.arm {
+  transform-box: fill-box;
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.leg {
+  transform-origin: 50% 0;
+}
+.arm-l {
+  transform-origin: 80% 10%;
+}
+.arm-r {
+  transform-origin: 20% 10%;
+}
+
+/* ---------------------------------------------------------------- poses */
+
+/* idle on the desktop: sitting, feet out a little */
+[data-pose='idle'] .leg-l {
+  transform: rotate(8deg);
+}
+[data-pose='idle'] .leg-r {
+  transform: rotate(-8deg);
+}
+
+/* perched: legs over the edge, swinging out of step */
+[data-pose='perched'] .leg-l {
+  animation: swing 2.6s ease-in-out infinite;
+}
+[data-pose='perched'] .leg-r {
+  animation: swing 2.6s ease-in-out -1.3s infinite;
+}
+@keyframes swing {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  50% {
+    transform: rotate(11deg);
+  }
+}
+
+/* curious: head tilt */
+[data-pose='curious'] .head {
+  transform: rotate(-9deg);
+}
+
+/* picked up: arms up, legs dangling and kicking a little */
+[data-pose='pickedUp'] .arm-l {
+  transform: rotate(-110deg) translateY(-4px);
+}
+[data-pose='pickedUp'] .arm-r {
+  transform: rotate(110deg) translateY(-4px);
+}
+[data-pose='pickedUp'] .leg-l {
+  animation: kick 0.5s ease-in-out infinite;
+}
+[data-pose='pickedUp'] .leg-r {
+  animation: kick 0.5s ease-in-out -0.25s infinite;
+}
+[data-pose='pickedUp'] .head {
+  transform: translateY(2px) rotate(4deg);
+}
+@keyframes kick {
+  0%,
+  100% {
+    transform: rotate(-14deg);
+  }
+  50% {
+    transform: rotate(14deg);
+  }
+}
+
+/* falling: everything up */
+[data-pose='falling'] .arm-l {
+  transform: rotate(-140deg);
+}
+[data-pose='falling'] .arm-r {
+  transform: rotate(140deg);
+}
+[data-pose='falling'] .leg-l {
+  transform: rotate(-20deg);
+}
+[data-pose='falling'] .leg-r {
+  transform: rotate(20deg);
+}
+[data-pose='falling'] .head {
+  transform: translateY(-3px);
+}
+
+/* landing: a quick squash */
+[data-pose='landing'] .scene {
+  animation: land 280ms ease-out;
+}
+@keyframes land {
+  0% {
+    transform: scale(var(--s)) translateY(0) scaleY(1);
+  }
+  35% {
+    transform: scale(var(--s)) translateY(6px) scale(1.06, 0.9);
+  }
+  100% {
+    transform: scale(var(--s));
+  }
+}
+
+/* sleeping: head droops, Zs drift */
+[data-pose='sleeping'] .head {
+  transform: rotate(6deg) translateY(4px);
+}
+[data-pose='sleeping'] .leg-l,
+[data-pose='sleeping'] .leg-r {
+  animation: none;
+}
+
+/* listening: head tilted toward you, ears on */
+[data-pose='listening'] .head {
+  transform: rotate(7deg);
+}
+[data-pose='listening'] .arm-r {
+  transform: rotate(-38deg);
+}
+
+/* thinking: paw to chin, eyes up */
+[data-pose='thinking'] .arm-r {
+  transform: rotate(-95deg) translate(-4px, 2px);
+}
+[data-pose='thinking'] .head {
+  transform: rotate(-4deg);
+}
+
+/* talking: a small bob in time with speech */
+[data-pose='talking'] .head {
+  animation: bob 0.42s ease-in-out infinite;
+}
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(2px) rotate(-1.5deg);
+  }
+}
+
+/* happy: one little hop */
+[data-pose='happy'] .scene {
+  animation: hop 0.5s ease-out 2;
+}
+[data-pose='happy'] .arm-l {
+  transform: rotate(-60deg);
+}
+[data-pose='happy'] .arm-r {
+  transform: rotate(60deg);
+}
+@keyframes hop {
+  0%,
+  100% {
+    transform: scale(var(--s)) translateY(0);
+  }
+  40% {
+    transform: scale(var(--s)) translateY(-7px);
+  }
+}
+
+/* ---------------------------------------------------------------- overlays */
+.fx > span {
+  position: absolute;
+  display: none;
+  font-family: var(--font, 'Segoe UI', sans-serif);
+  font-weight: 800;
+  color: var(--ink);
+  pointer-events: none;
+}
+[data-pose='sleeping'] .zzz {
+  display: block;
+  left: 104px;
+  top: 2px;
+  font-size: 15px;
+}
+.zzz span {
+  display: inline-block;
+  font-size: 0.8em;
+  transform: translateY(-6px);
+}
+.zzz span + span {
+  font-size: 0.65em;
+  transform: translateY(-12px);
+}
+[data-pose='sleeping'] .zzz {
+  animation: drift 3s ease-in-out infinite;
+}
+@keyframes drift {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(-4px);
+    opacity: 0.5;
+  }
+}
+[data-pose='thinking'] .dots {
+  display: flex;
+  gap: 3px;
+  left: 98px;
+  top: 0;
+  padding: 3px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #fbf6f0;
+}
+.dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: think 1s ease-in-out infinite;
+}
+.dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes think {
+  50% {
+    transform: translateY(-2px);
+    opacity: 0.4;
+  }
+}
+[data-pose='listening'] .waves {
+  display: block;
+  left: 0;
+  top: 34px;
+  font-size: 18px;
+  color: #9c3b2c;
+  animation: pulse 0.9s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+[data-pose='talking'] .talk-marks {
+  display: block;
+  left: 108px;
+  top: 30px;
+  font-size: 16px;
+  animation: pulse 0.6s ease-in-out infinite;
+}
+[data-pose='happy'] .hearts {
+  display: block;
+  left: 106px;
+  top: 8px;
+  color: #c45a4a;
+  font-size: 16px;
+}
+[data-pose='pickedUp'] .sweat {
+  display: block;
+  left: 104px;
+  top: 16px;
+  font-size: 12px;
+}
+[data-pose='falling'] .whoosh {
+  display: block;
+  left: 50px;
+  top: -2px;
+  letter-spacing: 6px;
+  color: #6c6c7e;
+}
+
+/* Reduced motion: every pose keeps its shape, nothing moves on its own. */
+[data-motion='reduced'] *,
+[data-motion='reduced'] .scene {
+  animation: none !important;
+  transition: none !important;
 }

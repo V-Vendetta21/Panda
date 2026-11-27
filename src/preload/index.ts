@@ -1,5 +1,5 @@
-// The only bridge between the sandboxed renderers and the main process.
-// It exposes a fixed set of functions; no ipcRenderer, Node or Electron objects leak through.
+// The only bridge between the sandboxed UI renderers and the main process.
+// A fixed set of functions; no ipcRenderer, Node or Electron objects leak through.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type PandaApi } from '../shared/types.ts'
@@ -13,22 +13,39 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 const api: PandaApi = {
   getSnapshot: () => ipcRenderer.invoke(IPC.getSnapshot),
   act: (action) => ipcRenderer.invoke(IPC.act, action),
-  setShortcut: (acc) => ipcRenderer.invoke(IPC.setShortcut, acc),
+  onSnapshot: (cb) => subscribe(IPC.snapshot, cb),
+  setShortcut: (which, acc) => ipcRenderer.invoke(IPC.setShortcut, which, acc),
   setShortcutRecording: (on) => ipcRenderer.send(IPC.shortcutRecording, on === true),
-  hidePanel: () => ipcRenderer.send(IPC.hidePanel),
+  claimComposer: (s) => ipcRenderer.send(IPC.claimComposer, s),
+  voiceStart: (s, mode) => ipcRenderer.send(IPC.voiceStart, s, mode),
+  voiceRelease: () => ipcRenderer.send(IPC.voiceRelease),
+  voiceStop: () => ipcRenderer.send(IPC.voiceStop),
+  voiceCancel: () => ipcRenderer.send(IPC.voiceCancel),
+  stopSpeaking: () => ipcRenderer.send(IPC.stopSpeaking),
+  onLevels: (cb) => subscribe(IPC.levels, cb),
+  island: (cmd) => ipcRenderer.send(IPC.island, cmd),
+  islandResize: (size) => ipcRenderer.send(IPC.islandResize, { width: size.width, height: size.height }),
+  bubble: (cmd) => ipcRenderer.send(IPC.bubble, cmd),
+  bubbleResize: (size) => ipcRenderer.send(IPC.bubbleResize, { width: size.width, height: size.height }),
+  setInteractive: (v) => ipcRenderer.send(IPC.interactive, v === true),
+  openApp: (section) => ipcRenderer.send(IPC.openApp, section),
+  showBuddy: (show) => ipcRenderer.send(IPC.showBuddy, show === true),
+  resetBuddy: () => ipcRenderer.send(IPC.resetBuddy),
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
   copyText: (text) => ipcRenderer.invoke(IPC.copyText, text),
-  showBuddy: (show) => ipcRenderer.send(IPC.showBuddy, show),
-  resetBuddyPosition: () => ipcRenderer.send(IPC.resetBuddy),
   openDataFolder: () => ipcRenderer.send(IPC.openDataFolder),
-  onSnapshot: (cb) => subscribe(IPC.snapshot, cb),
-  onPanelShown: (cb) => subscribe(IPC.panelShown, cb),
-  onPanelHidden: (cb) => subscribe(IPC.panelHidden, () => cb()),
+  saveClaudeKey: (key) => ipcRenderer.invoke(IPC.saveKey, key),
+  clearClaudeKey: () => ipcRenderer.invoke(IPC.clearKey),
+  testClaude: () => ipcRenderer.invoke(IPC.testClaude),
+  onFocusComposer: (cb) => subscribe(IPC.focusComposer, () => cb()),
+  onAppSection: (cb) => subscribe(IPC.appSection, cb),
+  buddyDrag: (phase, p) => ipcRenderer.send(IPC.buddyDrag, phase, { x: p.x, y: p.y }),
   buddyClick: () => ipcRenderer.send(IPC.buddyClick),
   buddyMenu: () => ipcRenderer.send(IPC.buddyMenu),
-  buddyDrag: (phase, point) => ipcRenderer.send(IPC.buddyDrag, phase, { x: point.x, y: point.y }),
-  buddySetInteractive: (interactive) => ipcRenderer.send(IPC.buddyInteractive, interactive),
-  onBuddyCue: (cb) => subscribe(IPC.buddyCue, cb)
+  buddyPat: () => ipcRenderer.send(IPC.buddyPat),
+  onPointer: (cb) => subscribe(IPC.pointer, cb),
+  onCue: (cb) => subscribe(IPC.cue, cb),
+  reportSystemMotion: (reduced) => ipcRenderer.send('panda:system-motion', reduced === true)
 }
 
 contextBridge.exposeInMainWorld('panda', api)

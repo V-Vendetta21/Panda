@@ -1,137 +1,80 @@
-import { useEffect, useRef, useState } from 'react'
-import type { BuddyCue, MotionPreference } from '../../../shared/types.ts'
-import { useReducedMotion } from '../common.ts'
+// The desktop character: the supplied panda head on a small original chibi body.
+// Poses come from main (one source of truth, so voice poses always match the real
+// recording/speaking state); blinking, glancing, nods and pats are local flourishes.
+
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { characterMetrics } from '../../../shared/perch.ts'
+import type { PoseName } from '../../../shared/types.ts'
+import { useMotion, useSystemReduced } from '../lib/motion.ts'
+import { api, useSnapshot } from '../lib/use-panda.ts'
 import pandaSrc from '../assets/panda.png'
 import baseSrc from '../assets/panda-base.png'
 import pupilsSrc from '../assets/panda-pupils.png'
 import rig from '../assets/rig.json'
 
-const api = window.panda
-const ALPHA_HIT = 60 // how opaque a pixel must be to count as "panda"
-const DRAG_THRESHOLD = 4
-
-// Pivot the blink on the bottom edge of the pupils (heavy lids come down).
+const ALPHA_HIT = 60
+const DRAG_THRESHOLD = 5
 const pupilOrigin = `50% ${(rig.pupils.bottom * 100).toFixed(2)}%`
 
-/**
- * The desktop buddy. Three nested layers so each motion is independent and
- * interruptible: .pose (settle / perk / tuck), .nod, and the face (blink).
- */
+// Scene coordinates (medium size): 132 × 172, seat line at y = 132.
+const HEAD = { x: 14, y: 4, w: 104, h: Math.round((104 * rig.height) / rig.width) }
+
 export function Buddy() {
-  const [motion, setMotion] = useState<MotionPreference>('system')
-  const reduced = useReducedMotion(motion)
-  const reducedRef = useRef(reduced)
-  reducedRef.current = reduced
-
-  const poseRef = useRef<HTMLDivElement>(null)
-  const nodRef = useRef<HTMLDivElement>(null)
+  const snap = useSnapshot()
+  const motion = useMotion(snap?.state.settings.motion)
+  const systemReduced = useSystemReduced()
+  const reduced = motion === 'reduced'
+  const pose: PoseName = snap?.runtime.pose ?? 'idle'
+  const size = snap?.state.settings.character.size ?? 'medium'
+  const scale = characterMetrics(size).scale
+  const [glance, setGlance] = useState({ dx: 0, dy: 0 })
+  const [blink, setBlink] = useState(false)
+  const headRef = useRef<HTMLDivElement>(null)
+  const sceneRef = useRef<HTMLDivElement>(null)
   const spriteRef = useRef<HTMLImageElement>(null)
-  const pupilsRef = useRef<HTMLImageElement>(null)
-  const faceRef = useRef<HTMLDivElement>(null)
-  const poseAnim = useRef<Animation | null>(null)
-  const nodAnim = useRef<Animation | null>(null)
 
-  useEffect(() => {
-    void api.getSnapshot().then((s) => s && setMotion(s.state.settings.motion))
-    return api.onSnapshot((s) => setMotion(s.state.settings.motion))
-  }, [])
+  useEffect(() => api.reportSystemMotion(systemReduced), [systemReduced])
+  useEffect(() => api.onPointer((p) => setGlance(p)), [])
 
-  // ---- cues from main
-  useEffect(() => {
-    const run = (cue: BuddyCue) => {
-      const pose = poseRef.current
-      const nod = nodRef.current
-      if (!pose || !nod) return
-      const r = reducedRef.current
-      const animatePose = (frames: Keyframe[], opts: KeyframeAnimationOptions) => {
-        poseAnim.current?.cancel()
-        poseAnim.current = pose.animate(frames, { fill: 'forwards', ...opts })
-      }
-      switch (cue) {
-        case 'settle':
-          if (r) animatePose([{ opacity: 0 }, { opacity: 1 }], { duration: 120 })
-          else
-            animatePose(
-              [
-                { opacity: 0, transform: 'translateY(22px) scale(0.92)' },
-                { opacity: 1, transform: 'translateY(-3px) scale(1.01)', offset: 0.65 },
-                { opacity: 1, transform: 'translateY(0) scale(1)' }
-              ],
-              { duration: 520, easing: 'cubic-bezier(.2,.8,.3,1)' }
-            )
-          break
-        case 'perk':
-          if (r) return
-          animatePose(
-            [
-              { transform: getComputedStyle(pose).transform === 'none' ? 'none' : getComputedStyle(pose).transform },
-              { transform: 'translateY(-9px) scale(1.05)', offset: 0.6 },
-              { transform: 'translateY(-6px) scale(1.04)' }
-            ],
-            { duration: 220, easing: 'cubic-bezier(.3,.7,.4,1)' }
-          )
-          break
-        case 'tuck':
-          if (r) {
-            poseAnim.current?.cancel()
-            return
-          }
-          animatePose(
-            [{ transform: getComputedStyle(pose).transform === 'none' ? 'none' : getComputedStyle(pose).transform }, { transform: 'none' }],
-            { duration: 200, easing: 'ease-out' }
-          )
-          break
-        case 'nod':
-          if (r) return
-          nodAnim.current?.cancel()
-          nodAnim.current = nod.animate(
-            [
-              { transform: 'none' },
-              { transform: 'translateY(4px) rotate(-2deg) scaleY(0.96)', offset: 0.4 },
-              { transform: 'none' }
-            ],
-            { duration: 300, easing: 'ease-in-out' }
-          )
-          break
-      }
-    }
-    return api.onBuddyCue(run)
-  }, [])
+  // Nod on success, squish on a pat: short, interruptible, skipped in Reduced.
+  useEffect(
+    () =>
+      api.onCue((cue) => {
+        const head = headRef.current
+        if (!head || reduced) return
+        head.getAnimations().forEach((a) => a.id === 'cue' && a.cancel())
+        const frames =
+          cue === 'nod'
+            ? [{ transform: 'none' }, { transform: 'translateY(4px) rotate(-3deg)' }, { transform: 'none' }]
+            : [{ transform: 'none' }, { transform: 'scale(1.06, 0.9)' }, { transform: 'scale(0.98, 1.03)' }, { transform: 'none' }]
+        const anim = head.animate(frames, { duration: cue === 'nod' ? 320 : 420, easing: 'ease-in-out' })
+        anim.id = 'cue'
+      }),
+    [reduced]
+  )
 
-  // ---- occasional blink
+  // Occasional blink (sometimes a lazy double). Off in Reduced and while asleep.
   useEffect(() => {
-    if (reduced) return
-    let timer: number
-    let anim: Animation | null = null
-    const blinkOnce = (then?: () => void) => {
-      const face = faceRef.current
-      const pupils = pupilsRef.current
-      if (!face || !pupils) return
-      face.classList.add('blinking')
-      anim = pupils.animate(
-        [{ transform: 'scaleY(1)' }, { transform: 'scaleY(0.12)', offset: 0.45 }, { transform: 'scaleY(1)' }],
-        { duration: 170, easing: 'ease-in-out' }
-      )
-      anim.onfinish = anim.oncancel = () => {
-        face.classList.remove('blinking')
-        then?.()
-      }
+    if (reduced || pose === 'sleeping') return
+    let t: number
+    const once = (then: () => void) => {
+      setBlink(true)
+      t = window.setTimeout(() => {
+        setBlink(false)
+        then()
+      }, 150)
     }
     const schedule = () => {
-      timer = window.setTimeout(() => {
-        // Now and then, a lazy double blink.
-        if (Math.random() < 0.2) blinkOnce(() => window.setTimeout(() => blinkOnce(schedule), 120))
-        else blinkOnce(schedule)
-      }, 3500 + Math.random() * 5000)
+      t = window.setTimeout(() => {
+        if (Math.random() < 0.2) once(() => (t = window.setTimeout(() => once(schedule), 140)))
+        else once(schedule)
+      }, 3200 + Math.random() * 5200)
     }
     schedule()
-    return () => {
-      clearTimeout(timer)
-      anim?.cancel()
-    }
-  }, [reduced])
+    return () => clearTimeout(t)
+  }, [reduced, pose])
 
-  // ---- tight hit area: only opaque panda pixels catch the mouse
+  // Pointer: tight hit area (opaque panda pixels or the body shapes), drag, click, pat.
   useEffect(() => {
     const img = new Image()
     img.src = pandaSrc
@@ -144,40 +87,64 @@ export function Buddy() {
       const c = document.createElement('canvas')
       c.width = w
       c.height = h
-      const ctx = c.getContext('2d', { willReadFrequently: true })!
-      ctx.drawImage(img, 0, 0)
-      alpha = ctx.getImageData(0, 0, w, h).data
+      const g = c.getContext('2d', { willReadFrequently: true })!
+      g.drawImage(img, 0, 0)
+      alpha = g.getImageData(0, 0, w, h).data
     }
-
     let interactive = false
-    let dragging = false
     let down: { x: number; y: number; id: number } | null = null
+    let dragging = false
     let last = { x: 0, y: 0 }
     let raf = 0
+    const pat = { lastX: 0, dir: 0, flips: 0, since: 0, cooldown: 0 }
 
+    const overHead = (x: number, y: number) => {
+      const el = spriteRef.current
+      if (!el || !alpha) return false
+      const r = el.getBoundingClientRect()
+      const fx = (x - r.left) / r.width
+      const fy = (y - r.top) / r.height
+      if (fx < 0 || fy < 0 || fx >= 1 || fy >= 1) return false
+      return alpha[(Math.floor(fy * h) * w + Math.floor(fx * w)) * 4 + 3] > ALPHA_HIT
+    }
+    const overPanda = (x: number, y: number) => {
+      if (overHead(x, y)) return true
+      const el = document.elementFromPoint(x, y)
+      return !!el?.closest('[data-hit]')
+    }
     const setInteractive = (v: boolean) => {
       if (v === interactive) return
       interactive = v
       document.body.classList.toggle('hot', v)
-      api.buddySetInteractive(v)
+      api.setInteractive(v)
     }
-    const overPanda = (clientX: number, clientY: number) => {
-      const el = spriteRef.current
-      if (!el || !alpha) return false
-      const r = el.getBoundingClientRect()
-      const fx = (clientX - r.left) / r.width
-      const fy = (clientY - r.top) / r.height
-      if (fx < 0 || fy < 0 || fx >= 1 || fy >= 1) return false
-      const i = (Math.floor(fy * h) * w + Math.floor(fx * w)) * 4 + 3
-      return alpha[i] > ALPHA_HIT
+    const detectPat = (e: PointerEvent) => {
+      // Stroking back and forth across the top of the head, without pressing.
+      if (down || !overHead(e.clientX, e.clientY)) return
+      const r = spriteRef.current!.getBoundingClientRect()
+      if (e.clientY > r.top + r.height * 0.45) return
+      const now = performance.now()
+      const dx = e.clientX - pat.lastX
+      pat.lastX = e.clientX
+      if (Math.abs(dx) < 2) return
+      const dir = Math.sign(dx)
+      if (now - pat.since > 1200) {
+        pat.flips = 0
+        pat.since = now
+      }
+      if (pat.dir && dir !== pat.dir) pat.flips++
+      pat.dir = dir
+      if (pat.flips >= 4 && now > pat.cooldown) {
+        pat.flips = 0
+        pat.cooldown = now + 2500
+        api.buddyPat()
+      }
     }
-
     const onMove = (e: PointerEvent) => {
       last = { x: e.screenX, y: e.screenY }
       if (down && !dragging && Math.hypot(e.screenX - down.x, e.screenY - down.y) > DRAG_THRESHOLD) {
         dragging = true
         document.body.classList.add('dragging')
-        // Offset is measured from where the button went down, so the panda doesn't jump.
         api.buddyDrag('start', { x: down.x, y: down.y })
       }
       if (dragging) {
@@ -188,7 +155,10 @@ export function Buddy() {
           })
         return
       }
-      if (!down) setInteractive(overPanda(e.clientX, e.clientY))
+      if (!down) {
+        setInteractive(overPanda(e.clientX, e.clientY))
+        detectPat(e)
+      }
     }
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 || !overPanda(e.clientX, e.clientY)) return
@@ -202,17 +172,13 @@ export function Buddy() {
         cancelAnimationFrame(raf)
         raf = 0
         api.buddyDrag('end', { x: e.screenX, y: e.screenY })
-      } else {
-        api.buddyClick()
-      }
+      } else api.buddyClick()
       dragging = false
       down = null
       document.body.classList.remove('dragging')
       setInteractive(overPanda(e.clientX, e.clientY))
     }
-    const onLeave = () => {
-      if (!down) setInteractive(false)
-    }
+    const onLeave = () => !down && setInteractive(false)
     const onMenu = (e: MouseEvent) => {
       e.preventDefault()
       if (overPanda(e.clientX, e.clientY)) api.buddyMenu()
@@ -233,22 +199,50 @@ export function Buddy() {
     }
   }, [])
 
+  const eyesClosed = blink || pose === 'sleeping'
+  const look = reduced || pose === 'sleeping' ? { dx: 0, dy: 0 } : pose === 'thinking' ? { dx: 0.3, dy: -0.8 } : glance
+  const style = { '--s': scale, '--gx': look.dx, '--gy': look.dy } as CSSProperties
+
   return (
-    <div className="stage" aria-label="Panda" role="img">
-      <div className="pose" ref={poseRef}>
-        <div className="nod" ref={nodRef}>
-          <div className="face" ref={faceRef}>
+    <div className="stage" data-pose={pose} data-motion={motion} style={style} role="img" aria-label={`Panda, ${pose}`}>
+      <div className="scene" ref={sceneRef}>
+        <div className="shadow" />
+        <svg className="body" viewBox="0 0 132 172" width="132" height="172" aria-hidden="true">
+          {/* legs: dangle from the seat line (y = 132) */}
+          <g className="leg leg-l" data-hit>
+            <path d="M44 122 C42 140 42 152 46 160 C50 167 62 166 63 158 C64 148 62 134 60 122 Z" />
+            <ellipse className="pad" cx="53" cy="160" rx="6" ry="3.5" />
+          </g>
+          <g className="leg leg-r" data-hit>
+            <path d="M72 122 C70 134 68 148 69 158 C70 166 82 167 86 160 C90 152 90 140 88 122 Z" />
+            <ellipse className="pad" cx="79" cy="160" rx="6" ry="3.5" />
+          </g>
+          {/* torso: cream belly, marker outline */}
+          <path className="torso" data-hit d="M38 96 C30 108 31 128 44 134 C56 139 76 139 88 134 C101 128 102 108 94 96 Z" />
+          <path className="belly" d="M52 106 C48 116 50 126 58 129 C63 131 69 131 74 129 C82 126 84 116 80 106 Z" />
+          {/* arms: rounded paws */}
+          <g className="arm arm-l" data-hit>
+            <path d="M42 98 C30 102 26 116 30 124 C34 131 44 128 46 120 C48 112 48 104 42 98 Z" />
+          </g>
+          <g className="arm arm-r" data-hit>
+            <path d="M90 98 C96 104 84 112 86 120 C88 128 98 131 102 124 C106 116 102 102 90 98 Z" />
+          </g>
+        </svg>
+        <div className="head" ref={headRef} style={{ left: HEAD.x, top: HEAD.y, width: HEAD.w, height: HEAD.h }}>
+          <div className={`face ${eyesClosed ? 'eyes-closed' : ''}`}>
             <img className="sprite" ref={spriteRef} src={pandaSrc} alt="" draggable={false} />
             <img className="layer base" src={baseSrc} alt="" draggable={false} />
-            <img
-              className="layer pupils"
-              ref={pupilsRef}
-              src={pupilsSrc}
-              alt=""
-              draggable={false}
-              style={{ transformOrigin: pupilOrigin }}
-            />
+            <img className="layer pupils" src={pupilsSrc} alt="" draggable={false} style={{ transformOrigin: pupilOrigin }} />
           </div>
+        </div>
+        <div className="fx" aria-hidden="true">
+          <span className="zzz">z<span>z</span><span>z</span></span>
+          <span className="dots"><i /><i /><i /></span>
+          <span className="waves">((</span>
+          <span className="talk-marks">♪</span>
+          <span className="hearts">♥</span>
+          <span className="sweat">💧</span>
+          <span className="whoosh">| |</span>
         </div>
       </div>
     </div>

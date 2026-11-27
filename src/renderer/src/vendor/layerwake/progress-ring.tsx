@@ -1,0 +1,46 @@
+// Adapted from Layerwake's ProgressRing.
+// Panda change: the centre label is optional (`children`), so a readable time can sit
+// beside or inside the ring instead of a percentage.
+import type { ReactNode } from 'react'
+import './progress-ring.css'
+
+export interface ProgressRingProps {
+  value: number
+  label: string
+  size?: number
+  stroke?: number
+  className?: string
+  children?: ReactNode
+  showPercent?: boolean
+}
+
+export function ProgressRing({ value, label, size = 120, stroke = 10, className = '', children, showPercent = false }: ProgressRingProps) {
+  const percent = Math.max(0, Math.min(100, value))
+  const radius = (size - stroke) / 2
+  const circumference = 2 * Math.PI * radius
+  return (
+    <div
+      className={`mg-ring ${className}`}
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(percent)}
+      style={{ width: size, height: size }}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle className="mg-ring__track" cx={size / 2} cy={size / 2} r={radius} strokeWidth={stroke} />
+        <circle
+          className="mg-ring__value"
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          strokeWidth={stroke}
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - percent / 100)}
+        />
+      </svg>
+      {children ?? (showPercent ? <span className="mg-ring__label" aria-hidden="true">{Math.round(percent)}%</span> : null)}
+    </div>
+  )
+}

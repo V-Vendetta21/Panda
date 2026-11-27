@@ -1,0 +1,116 @@
+.mg-chat {
+  color: var(--mg-text, #ffffff);
+}
+
+.mg-chat__list {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  height: 230px;
+  margin: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--mg-line, #303030);
+  border-radius: 14px;
+  background: var(--mg-raised, #1b1b1b);
+  list-style: none;
+  scroll-behavior: smooth;
+}
+
+.mg-chat__list:focus-visible {
+  outline: 3px solid var(--mg-accent-text, #dce9f7);
+  outline-offset: 2px;
+}
+
+.mg-chat__msg {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  animation: mg-chat-in 260ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.mg-chat__msg[data-mine='true'] {
+  justify-items: end;
+}
+
+.mg-chat__from {
+  color: #8f8f8f;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mg-chat__bubble {
+  max-width: 80%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: #121212;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.mg-chat__msg[data-mine='true'] .mg-chat__bubble {
+  border-radius: 14px 14px 4px 14px;
+  background: var(--mg-accent, #eaf2fb);
+  color: #080808;
+}
+
+.mg-chat__msg--typing .mg-chat__bubble {
+  display: flex;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.mg-chat__msg--typing i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5c5c5c;
+  animation: mg-chat-dot 1s ease-in-out infinite;
+}
+
+.mg-chat__msg--typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.mg-chat__msg--typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.mg-chat__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@keyframes mg-chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+@keyframes mg-chat-dot {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-chat__list {
+    scroll-behavior: auto;
+  }
+  .mg-chat__msg,
+  .mg-chat__msg--typing i {
+    animation: none;
+  }
+}

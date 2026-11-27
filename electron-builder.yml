@@ -8,10 +8,15 @@ files:
   - out/**
   - package.json
   - '!**/*.map'
+# Icons, the on-device speech model and its WASM runtime (fetched by `npm run models`).
 extraResources:
   - from: resources
     to: resources
 asar: true
+# koffi (the window-geometry FFI) is the only runtime dependency; its native binary
+# must sit outside the asar.
+asarUnpack:
+  - node_modules/koffi/**
 # Harden the shipped binary: it can't be repurposed as a Node runtime or debugged via CLI flags,
 # and it only loads the integrity-checked app.asar. (Dev and E2E runs use plain `electron .`.)
 electronFuses:
@@ -26,6 +31,10 @@ win:
   target:
     - target: nsis
       arch: [x64]
+  # Ship only koffi's Windows x64 binary.
+  files:
+    - '!node_modules/koffi/build/koffi/{darwin_*,freebsd_*,linux_*,musl_*,openbsd_*,win32_arm64,win32_ia32}/**'
+    - '!node_modules/koffi/{src,doc,vendor}/**'
   icon: build/icon.ico
   # Unsigned builds work, but SmartScreen will warn. Set CSC_LINK / CSC_KEY_PASSWORD to sign.
   signAndEditExecutable: true

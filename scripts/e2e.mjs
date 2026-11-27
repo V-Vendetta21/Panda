@@ -1,14 +1,17 @@
-// End-to-end check of the real app, driven through Playwright's Electron support.
+// End-to-end check of the real app through Playwright's Electron support, in the
+// order the brief asks for: buddy & perch, island & settings, shared interactions,
+// motion. On Linux it uses real X11 windows (xterm) as perches, xdotool for real
+// drags and hotkeys, and Chromium's fake microphone fed with a spoken WAV.
 //
-//   npm run build && npm run test:e2e
+//   npm run build
+//   xvfb-run -a -s "-screen 0 1440x900x24" npm run test:e2e
 //
-// On Linux CI, run under a virtual display:  xvfb-run -a -s "-screen 0 1440x900x24" npm run test:e2e
-// If `xdotool` is installed (Linux/X11), the real global shortcut and real mouse drags are used;
-// otherwise the same code paths are triggered through test hooks.
-// Screenshots go to $PANDA_E2E_SHOTS (or .e2e/shots).
+// Needs: playwright (npm i --no-save playwright), and on Linux xterm, xdotool,
+// espeak-ng (to make the test utterance). Screenshots: $PANDA_E2E_SHOTS or .e2e/shots.
 
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { createServer } from 'node:http'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -18,7 +21,7 @@ let playwright
 try {
   playwright = require('playwright')
 } catch {
-  console.error('The E2E check needs Playwright:  npm i -D playwright   (no browser download is needed)')
+  console.error('The E2E check needs Playwright:  npm i --no-save playwright')
   process.exit(2)
 }
 
@@ -26,12 +29,16 @@ const root = resolve(import.meta.dirname, '..')
 const electronPath = require('electron')
 const shots = process.env.PANDA_E2E_SHOTS ?? join(root, '.e2e', 'shots')
 mkdirSync(shots, { recursive: true })
-const isLinux = process.platform === 'linux'
-const hasXdo = isLinux && spawnSync('xdotool', ['version']).status === 0
-const extraArgs = isLinux && process.getuid?.() === 0 ? ['--no-sandbox'] : []
+const work = mkdtempSync(join(tmpdir(), 'panda-e2e-work-'))
+const linux = process.platform === 'linux'
+const has = (cmd) => linux && spawnSync('which', [cmd]).status === 0
+const hasXdo = has('xdotool')
+const hasXterm = has('xterm')
+const extraArgs = linux && process.getuid?.() === 0 ? ['--no-sandbox'] : []
 
 let passed = 0
 const failures = []
+const skipped = []
 function check(cond, msg, detail) {
   if (cond) {
     passed++
@@ -41,431 +48,577 @@ function check(cond, msg, detail) {
     console.log(`  ✗ ${msg}${detail !== undefined ? `  → ${JSON.stringify(detail)}` : ''}`)
   }
 }
+const skip = (msg) => {
+  skipped.push(msg)
+  console.log(`  – ${msg}`)
+}
 const step = (name) => console.log(`\n${name}`)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-async function until(fn, ms = 3000) {
+async function until(fn, ms = 4000, every = 60) {
   const end = Date.now() + ms
   let v
   while (Date.now() < end) {
     v = await fn()
     if (v) return v
-    await sleep(50)
+    await sleep(every)
   }
   return v
 }
-const xdo = (...args) => spawnSync('xdotool', args.map(String))
+const xdo = (...a) => spawnSync('xdotool', a.map(String), { encoding: 'utf8' })
 
-async function launch(userData) {
+// ---------------------------------------------------------------- test utterance
+let wav = null
+if (has('espeak-ng')) {
+  const raw = join(work, 'raw.wav')
+  spawnSync('espeak-ng', ['-v', 'en-us', '-s', '150', '-w', raw, 'Set a twenty minute timer.'])
+  // pad with silence so the looping fake device plays speech, then a pause
+  const buf = readFileSync(raw)
+  const dataAt = buf.indexOf('data') + 8
+  const rate = buf.readUInt32LE(24)
+  const sil = Buffer.alloc(Math.round(rate * 0.4) * 2)
+  const pcm = Buffer.concat([sil, buf.subarray(dataAt), sil, sil, sil])
+  const head = Buffer.from(buf.subarray(0, dataAt))
+  head.writeUInt32LE(36 + pcm.length, 4)
+  head.writeUInt32LE(pcm.length, dataAt - 4)
+  wav = join(work, 'utterance.wav')
+  writeFileSync(wav, Buffer.concat([head, pcm]))
+}
+
+// ---------------------------------------------------------------- Claude stand-in
+let claudeMode = 'ok'
+const claude = createServer((req, res) => {
+  if (req.method === 'GET' && req.url.startsWith('/v1/models/')) {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ type: 'model', id: 'claude-opus-5-5', display_name: 'Claude Opus 5.5', created_at: '2026-01-01T00:00:00Z' }))
+    return
+  }
+  if (req.method === 'POST' && req.url.startsWith('/v1/messages')) {
+    let body = ''
+    req.on('data', (d) => (body += d))
+    req.on('end', async () => {
+      if (claudeMode === 'error') {
+        res.writeHead(500, { 'content-type': 'application/json', 'x-should-retry': 'false' })
+        res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'stand-in failure' } }))
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
+      ev('message_start', { message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 5, output_tokens: 0 } } })
+      ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
+      for (const word of 'Lima. Also, llamas. '.split(' ').filter(Boolean)) {
+        ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: word + ' ' } })
+        await sleep(claudeMode === 'slow' ? 700 : 40)
+      }
+      ev('content_block_stop', { index: 0 })
+      ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 6 } })
+      ev('message_stop', {})
+      res.end()
+    })
+    return
+  }
+  res.writeHead(404).end()
+})
+await new Promise((r) => claude.listen(0, '127.0.0.1', r))
+const claudeUrl = `http://127.0.0.1:${claude.address().port}`
+
+// ---------------------------------------------------------------- app harness
+async function launch(userData, { mic = wav } = {}) {
+  const args = [root, ...extraArgs, '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
+  if (mic) args.push(`--use-file-for-fake-audio-capture=${mic}`)
   const app = await playwright._electron.launch({
     executablePath: electronPath,
-    args: [root, ...extraArgs],
+    args,
     cwd: root,
-    env: { ...process.env, PANDA_E2E: '1', PANDA_USER_DATA: userData, ELECTRON_RENDERER_URL: '' }
+    env: { ...process.env, PANDA_E2E: '1', PANDA_USER_DATA: userData, ELECTRON_RENDERER_URL: '', PANDA_CLAUDE_BASE_URL: claudeUrl }
   })
-  app.process().stderr?.on('data', (d) => {
-    const s = String(d)
-    if (/\[panda\]|Error:|TypeError/.test(s) && !/dbus|Fontconfig/i.test(s)) process.stderr.write(`    [main] ${s}`)
-  })
-  const byUrl = (part) => app.windows().find((w) => w.url().includes(part))
-  await until(() => byUrl('buddy.html') && byUrl('panel.html'), 10000)
-  const buddy = byUrl('buddy.html')
-  const panel = byUrl('panel.html')
-  await panel.waitForLoadState('domcontentloaded')
-  await buddy.waitForLoadState('domcontentloaded')
-  await until(() => panel.evaluate(() => !!document.querySelector('.card:not(.loading)')))
+  const errors = []
+  const watch = (w) => w.on('pageerror', (e) => errors.push(`${w.url().split('/').pop()}: ${e.message}`))
+  app.on('window', watch)
+  app.windows().forEach(watch)
+  const win = (part) => app.windows().find((w) => w.url().includes(part))
+  await until(() => win('island.html') && win('buddy.html') && win('bubble.html') && win('voice.html'), 15000)
+  for (const p of ['island', 'bubble', 'buddy']) await win(`${p}.html`).waitForLoadState('domcontentloaded')
   const hook = (name, ...args) => app.evaluate((_e, [n, a]) => globalThis.__panda[n](...a), [name, args])
-  return { app, buddy, panel, hook }
+  await until(async () => (await hook('runtime')).voice.engineReady || (await hook('runtime')).voice.error, 20000)
+  return { app, hook, errors, island: win('island.html'), bubble: win('bubble.html'), buddy: win('buddy.html'), win }
 }
 
-async function summon(h) {
-  if (hasXdo) xdo('key', 'ctrl+shift+space')
-  else await h.hook('onShortcut')
-  return until(() => h.hook('panelVisible'))
+async function quit(h) {
+  const closed = h.app.waitForEvent('close')
+  await h.app.evaluate(() => setTimeout(() => globalThis.__panda.quit(), 30)).catch(() => {})
+  await closed.catch(() => {})
 }
 
-async function projectName(panel) {
-  return panel.locator('.project-name').textContent()
+/** A real window to perch on (xterm), returning its X id. */
+async function openWindow(title, x, y, cols = 90, rows = 16) {
+  const p = spawn('xterm', ['-xrm', 'XTerm*allowTitleOps: false', '-geometry', `${cols}x${rows}+${x}+${y}`, '-T', title], { stdio: 'ignore' })
+  const id = await until(() => {
+    const r = xdo('search', '--name', `^${title}$`)
+    return r.stdout.trim().split('\n').filter(Boolean)[0]
+  }, 5000)
+  await sleep(300)
+  return { p, id }
 }
 
-async function createProject(panel, name) {
-  await panel.click('.project-trigger')
-  await panel.click('text=+ New project')
-  await panel.fill('#project-name', name)
-  await panel.keyboard.press('Enter')
-  await until(async () => (await projectName(panel)) === name)
-}
-
-async function saveWithKeyboard(panel, text) {
-  await panel.focus('.capture-input')
-  await panel.keyboard.insertText(text)
-  await panel.keyboard.press('Control+Enter')
-  return until(async () => (await panel.inputValue('.capture-input')) === '' && (await panel.locator('.saved').count()) > 0)
-}
-
-function notesOf(state, name) {
-  const p = state.projects.find((x) => x.name === name)
-  return state.notes.filter((n) => n.projectId === p.id)
+/** Real mouse drag of the panda: press on its body, move, release. */
+async function dragBuddy(h, toX, toY) {
+  const b = await h.hook('buddyBounds')
+  const sx = b.x + 66
+  const sy = b.y + 112
+  xdo('mousemove', sx, sy)
+  await sleep(80)
+  xdo('mousedown', 1)
+  const steps = 14
+  for (let i = 1; i <= steps; i++) {
+    xdo('mousemove', Math.round(sx + ((toX - sx) * i) / steps), Math.round(sy + ((toY - sy) * i) / steps))
+    await sleep(22)
+  }
+  await sleep(60)
+  xdo('mouseup', 1)
 }
 
 const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
-const userDataB = mkdtempSync(join(tmpdir(), 'panda-e2e-b-'))
-let a, b
+const userData2 = mkdtempSync(join(tmpdir(), 'panda-e2e-v1-'))
+const procs = []
+let h = null
 
 try {
-  console.log(`Panda E2E (xdotool: ${hasXdo ? 'yes, real input' : 'no, using hooks'})`)
-  a = await launch(userData)
+  console.log(`Panda E2E · xdotool: ${hasXdo ? 'yes' : 'no'} · xterm: ${hasXterm ? 'yes' : 'no'} · spoken test audio: ${wav ? 'yes' : 'no'}`)
+  h = await launch(userData)
+  const wa = (await h.hook('workAreas'))[0]
 
-  step('Launch')
-  const wa = (await a.hook('workAreas'))[0]
-  const bb0 = await a.hook('buddyBounds')
-  check(await until(() => a.hook('buddyVisible')), 'buddy is visible at launch')
-  check(
-    bb0.x + bb0.width <= wa.x + wa.width && bb0.y + bb0.height <= wa.y + wa.height && bb0.x > wa.width / 2,
-    'buddy starts bottom-right inside the work area',
-    bb0
-  )
-  check((await a.hook('shortcut')).registered, 'Ctrl+Shift+Space registered')
-  check(!(await a.hook('panelVisible')), 'panel starts hidden')
-
-  step('Mascot art')
-  const art = await a.buddy.evaluate(async () => {
+  // ======================================================== 1. buddy & perch
+  step('1. Desktop buddy and perch')
+  const b0 = await h.hook('buddyBounds')
+  check(await h.hook('buddyVisible'), 'Panda is on the desktop at launch')
+  check(b0.y + b0.height === wa.y + wa.height && b0.x > wa.width / 2, 'starts on the desktop floor, bottom right', b0)
+  check(b0.width <= 140 && b0.height <= 180, 'character window is tightly bounded', b0)
+  check((await h.hook('runtime')).geometry !== 'none (lands on the desktop only)', `window geometry bridge active: ${await h.hook('geometryName')}`)
+  const art = await h.buddy.evaluate(() => {
     const img = document.querySelector('.sprite')
-    await img.decode()
     const c = document.createElement('canvas')
     c.width = img.naturalWidth
     c.height = img.naturalHeight
-    const x = c.getContext('2d')
-    x.drawImage(img, 0, 0)
-    const at = (fx, fy) => x.getImageData(Math.floor(fx * c.width), Math.floor(fy * c.height), 1, 1).data
-    return {
-      src: img.getAttribute('src'),
-      corner: at(0.01, 0.99)[3],
-      faceCentre: Array.from(at(0.5, 0.75)),
-      w: c.width,
-      h: c.height
-    }
+    const g = c.getContext('2d')
+    g.drawImage(img, 0, 0)
+    return { corner: g.getImageData(2, c.height - 2, 1, 1).data[3], face: g.getImageData(c.width / 2, c.height * 0.75, 1, 1).data[3], legs: document.querySelectorAll('.leg').length, arms: document.querySelectorAll('.arm').length }
   })
-  check(art.corner === 0, 'transparent outside the silhouette', art.corner)
-  check(art.faceCentre[3] === 255 && art.faceCentre[0] > 240, 'cream face fully opaque', art.faceCentre)
-  check(art.w === 512 && art.h === 444, 'sprite is the trimmed supplied drawing (512×444)', [art.w, art.h])
+  check(art.corner === 0 && art.face === 255, 'head is the supplied drawing on a transparent surface, cream face opaque', art)
+  check(art.legs === 2 && art.arms === 2, 'chibi body with paws and dangling legs')
 
-  step('Summon with the shortcut')
-  check(await summon(a), 'shortcut opens the panel')
-  check(
-    await until(() => a.panel.evaluate(() => document.activeElement?.classList.contains('capture-input'))),
-    'focus lands in the note box'
-  )
-  const pb = await a.hook('panelBounds')
-  check(
-    pb.x >= wa.x && pb.y >= wa.y && pb.x + pb.width <= wa.x + wa.width && pb.y + pb.height <= wa.y + wa.height,
-    'panel is inside the work area',
-    pb
-  )
-  check(pb.x + pb.width <= bb0.x, 'panel sits beside the buddy, not over it', { pb, bb0 })
-  check(pb.width >= 360 && pb.width <= 420, 'panel is 360–420 px wide', pb.width)
-  await a.panel.screenshot({ path: join(shots, '01-empty-inbox.png'), omitBackground: true })
+  if (hasXdo && hasXterm) {
+    const editor = await openWindow('panda-editor', 300, 400)
+    procs.push(editor.p)
+    const ed = (await h.hook('listWindows')).find((w) => w.id === editor.id)
+    check(!!ed, 'the bridge sees the real editor window', await h.hook('listWindows'))
+    // Drop Panda just above the editor's top edge.
+    await dragBuddy(h, ed.bounds.x + 350, ed.bounds.y - 30)
+    const perched = await until(async () => (await h.hook('state')).buddy?.perch, 4000)
+    const bp = await h.hook('buddyBounds')
+    check(perched && perched.windowId === ed.id, 'dropped on the editor: perched on it', perched)
+    check(bp.y + 132 === ed.bounds.y, 'seat line on the window’s top edge', { bp, top: ed.bounds.y })
+    check(bp.y + bp.height > ed.bounds.y, 'feet hang over the edge', bp)
+    check(await until(async () => (await h.hook('runtime')).pose === 'perched'), 'perched pose')
+    await h.buddy.screenshot({ path: join(shots, '01-perched.png'), omitBackground: true })
 
-  step('Projects: create, switch')
-  await createProject(a.panel, 'Alpha')
-  check((await projectName(a.panel)) === 'Alpha', 'created Alpha (and it is selected)')
-  check(
-    await until(() => a.panel.evaluate(() => document.activeElement?.classList.contains('capture-input'))),
-    'focus returns to the note box after creating a project'
-  )
-  await createProject(a.panel, 'Beta')
-  check((await projectName(a.panel)) === 'Beta', 'created Beta')
-  check((await a.panel.locator('.empty').count()) === 1, 'a brand-new project shows where the first thought goes')
-  // switch to Alpha with the keyboard only
-  await a.panel.focus('.project-trigger')
-  await a.panel.keyboard.press('ArrowDown')
-  await until(() => a.panel.evaluate(() => document.activeElement?.getAttribute('role') === 'option'))
-  await a.panel.keyboard.press('ArrowUp') // Beta -> Alpha
-  await a.panel.keyboard.press('Enter')
-  check(await until(async () => (await projectName(a.panel)) === 'Alpha'), 'switched to Alpha with arrows + Enter')
+    xdo('windowmove', ed.id, 520, 300)
+    const followed = await until(async () => {
+      const b = await h.hook('buddyBounds')
+      return b.y === 300 - 132 ? b : null
+    }, 3000)
+    check(!!followed, 'Panda follows when the window moves', await h.hook('buddyBounds'))
+    const dxSeat = (await h.hook('buddyBounds')).x + 66 - 520
+    check(Math.abs(dxSeat - (perched.offsetX)) <= 1, 'keeps its spot along the edge', { dxSeat, offsetX: perched.offsetX })
 
-  step('Save a note and a code snippet with the shortcut')
-  check(await saveWithKeyboard(a.panel, 'Check the retry logic in sync.ts'), 'Ctrl+Enter saves')
-  check((await a.panel.locator('.saved').textContent()).includes('Saved to Alpha'), 'confirmation names the project')
-  check((await a.panel.inputValue('.capture-input')) === '', 'box clears after saving')
-  const nodSeen = await until(() => a.buddy.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running').length > 0), 400)
-  check(nodSeen, 'buddy nods on save')
+    xdo('windowsize', ed.id, 260, 260)
+    const narrowed = await until(async () => {
+      const b = await h.hook('buddyBounds')
+      return b.x + 66 <= 520 + 260 - 20 ? b : null
+    }, 3000)
+    check(!!narrowed, 'stays on the edge when the window is resized narrower', await h.hook('buddyBounds'))
 
-  await a.panel.keyboard.press('Escape')
-  check(await until(async () => !(await a.hook('panelVisible'))), 'Esc closes the panel')
-  check(await summon(a), 'shortcut re-opens it')
-  const code = 'export async function retry(fn, n = 3) {\n\tfor (let i = 0; i < n; i++) {\n    try {\n      return await fn()\n    } catch (e) {\n      if (i === n - 1) throw e\n    }\n  }\n}'
-  await a.app.evaluate(({ clipboard }, t) => clipboard.writeText(t), code)
-  await a.panel.focus('.capture-input')
-  await a.panel.keyboard.press('Control+V')
-  check((await a.panel.inputValue('.capture-input')) === code, 'pasted code is preserved exactly in the box')
-  await a.panel.keyboard.press('Control+Enter')
-  await until(() => a.panel.locator('.saved').count())
-  let st = await a.hook('state')
-  const savedCode = notesOf(st, 'Alpha').find((n) => n.kind === 'code')
-  check(savedCode?.text === code, 'code snippet saved byte-for-byte (tabs, indentation, newlines)')
-  check((await a.panel.locator('pre.note-text.code').count()) === 1, 'code shows as monospace')
+    // Covered: another window lands over the seat.
+    const cover = await openWindow('panda-cover', 400, 250, 60, 8)
+    procs.push(cover.p)
+    const fellCovered = await until(async () => (await h.hook('state')).buddy?.perch?.windowId !== ed.id, 4000)
+    check(fellCovered, 'perch lost when its edge gets covered')
+    cover.p.kill()
+    await sleep(600)
 
-  step('Entries stay with their project')
-  await a.panel.click('.project-trigger')
-  await a.panel.click('[role=option]:has-text("Beta")')
-  await until(async () => (await projectName(a.panel)) === 'Beta')
-  check((await a.panel.locator('.notes.compact li').count()) === 0, 'Beta shows none of Alpha’s notes')
-  await saveWithKeyboard(a.panel, 'Ask Dana about the API rate limits https://example.com/docs/limits.')
-  st = await a.hook('state')
-  check(notesOf(st, 'Alpha').length === 2 && notesOf(st, 'Beta').length === 1, 'Alpha has 2, Beta has 1')
-  check((await a.panel.locator('text=Open example.com').count()) === 1, 'links get an explicit Open button')
-  check(
-    (await a.panel.evaluate(() => window.panda.openExternal('file:///etc/passwd'))) === false,
-    'non-web links are refused by main'
-  )
+    // Perch again, then close the window: falls to whatever is below.
+    const ed2 = (await h.hook('listWindows')).find((w) => w.id === editor.id)
+    await dragBuddy(h, ed2.bounds.x + 130, ed2.bounds.y - 25)
+    await until(async () => (await h.hook('state')).buddy?.perch?.windowId === ed.id, 4000)
+    editor.p.kill()
+    const fell = await until(async () => {
+      const s = await h.hook('state')
+      const b = await h.hook('buddyBounds')
+      return !s.buddy?.perch && b.y + b.height === wa.y + wa.height ? b : null
+    }, 5000)
+    check(!!fell, 'window closed: Panda falls back to the desktop floor', await h.hook('buddyBounds'))
 
-  step('Next steps')
-  await a.panel.click('.notes.compact li >> text=Make next step')
-  check(
-    await until(async () => (await a.panel.locator('.next-step-text').textContent())?.startsWith('Ask Dana')),
-    'Beta: promoted a note to the next step'
-  )
-  await a.panel.click('.project-trigger')
-  await a.panel.click('[role=option]:has-text("Alpha")')
-  await until(async () => (await projectName(a.panel)) === 'Alpha')
-  await a.panel.fill('.capture-input', 'Write the failing test for retry() first')
-  await a.panel.click('button:has-text("Set next step")')
-  check(
-    await until(async () => (await a.panel.locator('.next-step-text').textContent()) === 'Write the failing test for retry() first'),
-    'Alpha: set the next step from the box'
-  )
-  for (const t of ['Third note', 'Fourth note']) await saveWithKeyboard(a.panel, t)
-  check((await a.panel.locator('.notes.compact li').count()) === 3, 'Back to it shows at most three recent notes')
-  await a.panel.screenshot({ path: join(shots, '02-back-to-it.png'), omitBackground: true })
+    // Minimize (unmap) the perch: also a fall.
+    const third = await openWindow('panda-third', 200, 420)
+    procs.push(third.p)
+    const t3 = (await h.hook('listWindows')).find((w) => w.id === third.id)
+    await dragBuddy(h, t3.bounds.x + 200, t3.bounds.y - 30)
+    await until(async () => (await h.hook('state')).buddy?.perch?.windowId === t3.id, 4000)
+    xdo('windowunmap', t3.id)
+    check(await until(async () => !(await h.hook('state')).buddy?.perch, 4000), 'window minimized: Panda hops off')
+    third.p.kill()
 
-  step('Full list: search, edit, delete')
-  await a.panel.click('button:has-text("All notes (4)")')
-  await until(() => a.panel.locator('.notes-view').count())
-  await a.panel.fill('input[type=search]', 'retry')
-  check((await a.panel.locator('.notes-view .note').count()) === 2, 'search filters notes', await a.panel.locator('.notes-view .note').count())
-  await a.panel.keyboard.press('Escape')
-  check((await a.panel.inputValue('input[type=search]')) === '' && (await a.hook('panelVisible')), 'Esc clears search first, panel stays')
-  const third = a.panel.locator('.notes-view .note', { hasText: 'Third note' })
-  await third.locator('text=Edit').click()
-  await a.panel.fill('.notes-view .note-edit', 'Third note, edited')
-  await a.panel.keyboard.press('Control+Enter')
-  check(await until(() => a.panel.locator('.notes-view .note', { hasText: 'Third note, edited' }).count()), 'edited a note')
-  await a.panel.screenshot({ path: join(shots, '03-all-notes.png'), omitBackground: true })
-  await a.panel.locator('.notes-view .note', { hasText: 'Fourth note' }).locator('text=Delete').click()
-  await a.panel.click('.confirm button.danger')
-  check(await until(async () => notesOf(await a.hook('state'), 'Alpha').length === 3), 'deleted a note (after confirming)')
-  await a.panel.click('text=← Back to it')
+    // Off-screen: drop it off the edge, it lands somewhere visible.
+    await dragBuddy(h, wa.width - 5, 200)
+    const vis = await until(async () => {
+      const b = await h.hook('buddyBounds')
+      return b.x + b.width <= wa.width && b.y + b.height <= wa.height ? b : null
+    })
+    check(!!vis, 'dropped at the screen edge: lands fully on screen', await h.hook('buddyBounds'))
+  } else skip('real perch tests need xdotool and xterm')
 
-  step('Draft survives an accidental dismiss')
-  await a.panel.focus('.capture-input')
-  await a.panel.keyboard.insertText('half a thought about\nthe cache')
-  await a.panel.keyboard.press('Escape')
-  await until(async () => !(await a.hook('panelVisible')))
-  await sleep(450) // let the debounced draft save land
-  await summon(a)
-  check(
-    await until(() => a.panel.evaluate(() => document.activeElement?.classList.contains('capture-input'))),
-    'focus is back in the box'
-  )
-  check((await a.panel.inputValue('.capture-input')) === 'half a thought about\nthe cache', 'draft is still there')
-  check((await a.hook('state')).draft.text === 'half a thought about\nthe cache', 'draft is also on disk')
+  // focus & click-through
+  check(!(await h.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('buddy'))?.isFocusable())), 'the idle buddy can never take focus')
+  await h.hook('act', { type: 'settings.update', patch: { character: { clickThrough: true } } })
+  if (hasXdo) {
+    const b = await h.hook('buddyBounds')
+    xdo('mousemove', b.x + 66, b.y + 112)
+    xdo('click', 1)
+    await sleep(500)
+    check(!(await h.hook('bubbleVisible')), 'click-through: clicking Panda does nothing')
+  }
+  await h.hook('act', { type: 'settings.update', patch: { character: { clickThrough: false } } })
+  if (hasXdo) {
+    const b = await h.hook('buddyBounds')
+    await sleep(200)
+    xdo('mousemove', b.x + 66, b.y + 112)
+    await sleep(100)
+    xdo('click', 1)
+    check(await until(() => h.hook('bubbleVisible')), 'clicking Panda opens the speech bubble')
+    await h.hook('closeBubble')
+  }
+  // tray hide/show, repeatedly
+  let trayOk = true
+  for (let i = 0; i < 3; i++) {
+    await h.hook('clickMenu', 'Hide buddy')
+    trayOk &&= !!(await until(async () => !(await h.hook('buddyVisible'))))
+    await h.hook('clickMenu', 'Show buddy')
+    trayOk &&= !!(await until(() => h.hook('buddyVisible')))
+  }
+  check(trayOk, 'tray hides and restores Panda (three times in a row)')
+  const labels = await h.hook('menuLabels')
+  check(['Open Panda Island', 'Talk to Panda', 'Click-through', 'Quiet mode', 'Notebook…', 'Settings…', 'Quit'].every((l) => labels.includes(l)), 'tray menu stays usable', labels)
 
-  step('Keyboard navigation')
-  await a.panel.keyboard.press('Tab')
-  check((await a.panel.evaluate(() => document.activeElement?.textContent)) === 'Save note', 'Tab → Save note')
-  await a.panel.keyboard.press('Tab')
-  check((await a.panel.evaluate(() => document.activeElement?.textContent)) === 'Set next step', 'Tab → Set next step')
-  await a.panel.focus('.project-trigger')
-  await a.panel.keyboard.press('ArrowDown')
-  await until(() => a.panel.evaluate(() => document.activeElement?.getAttribute('role') === 'option'))
-  await a.panel.keyboard.press('Escape')
-  check(
-    (await a.panel.locator('[role=listbox]').count()) === 0 && (await a.hook('panelVisible')),
-    'Esc closes the project menu but not the panel'
-  )
-  check(
-    await until(() => a.panel.evaluate(() => document.activeElement?.className === 'project-trigger')),
-    'focus returns to the project button'
-  )
+  // ======================================================== 2. island & settings
+  step('2. Island and settings')
+  const pill = await h.hook('islandBounds')
+  check(pill.y === wa.y + 8 && Math.abs(pill.x + pill.width / 2 - (wa.x + wa.width / 2)) <= 1, 'island centred at the top of the work area', pill)
+  check(pill.width < 220 && pill.height < 70, 'idle island window hugs the pill (title bars around it stay clickable)', pill)
+  check(!(await h.hook('islandFocusable')), 'idle island never activates itself')
+  if (hasXdo) xdo('key', 'ctrl+shift+space')
+  else await h.hook('expandIsland')
+  check(await until(async () => (await h.hook('runtime')).islandExpanded), 'island shortcut opens the controls')
+  const focused = await until(() => h.island.evaluate(() => document.activeElement?.classList.contains('composer-input')))
+  check(focused, 'focus goes straight to the text field')
+  const open = await h.hook('islandBounds')
+  check(Math.abs(open.x + open.width / 2 - (pill.x + pill.width / 2)) <= 1 && open.y === pill.y, 'expanded panel stays centred on the same anchor', { pill, open })
+  await h.island.screenshot({ path: join(shots, '02-island-open.png'), omitBackground: true })
+  // keyboard traversal
+  await h.island.keyboard.press('Tab')
+  check(/Hold to talk/.test(await h.island.evaluate(() => document.activeElement?.textContent ?? '')), 'Tab moves from the field to Hold to talk (Send is disabled while empty)')
+  await h.island.keyboard.press('Shift+Tab')
+  await h.island.keyboard.press('Escape')
+  check(await until(async () => !(await h.hook('runtime')).islandExpanded), 'Esc closes it')
+  check(!(await h.hook('islandFocusable')), 'and it goes back to not taking focus')
+  const pillAgain = await until(async () => {
+    const b = await h.hook('islandBounds')
+    return b.width < 220 ? b : null
+  })
+  check(!!pillAgain, 'window shrinks back to the pill after the morph')
+  // rapid open/close
+  for (let i = 0; i < 8; i++) await (i % 2 ? h.hook('collapseIsland') : h.hook('expandIsland'))
+  await sleep(900)
+  const rapid = await h.hook('islandBounds')
+  check(!(await h.hook('runtime')).islandExpanded && rapid.width < 220, 'rapid open/close settles in the right state and size', rapid)
+  // fullscreen
+  await h.hook('setFullscreen', true)
+  check(await until(async () => !(await h.hook('islandVisible'))), 'hidden while a full-screen app is in front (default)')
+  check(!(await h.hook('buddyVisible')), 'Panda hides too (its own setting)')
+  await h.hook('act', { type: 'settings.update', patch: { character: { hideInFullscreen: false } } })
+  check(await until(() => h.hook('buddyVisible')), 'the two full-screen preferences are independent')
+  await h.hook('setFullscreen', false)
+  check(await until(() => h.hook('islandVisible')), 'back when full-screen ends')
+  // placement on a display that isn't there → stays on a visible one
+  await h.hook('act', { type: 'settings.update', patch: { island: { placement: 'display', displayId: 987654 } } })
+  const fallback = await h.hook('islandBounds')
+  check(fallback.y >= wa.y && fallback.x >= wa.x && fallback.x + fallback.width <= wa.x + wa.width, 'chosen display missing: island falls back to a visible display', fallback)
+  await h.hook('act', { type: 'settings.update', patch: { island: { placement: 'primary', topOffset: 40 } } })
+  check(await until(async () => (await h.hook('islandBounds')).y === wa.y + 40), 'top offset applies live')
+  // Settings window: change appearance through the UI, live
+  await h.hook('openApp', 'island')
+  const appWin = await until(() => h.win('app.html'), 8000)
+  await appWin.waitForLoadState('domcontentloaded')
+  await until(() => appWin.locator('text=Sample data').count())
+  check((await appWin.locator('.preview .island-root').count()) === 1, 'Settings → Island has a live preview')
+  await appWin.click('.preview-bar >> text=Listening')
+  const sampleLabel = await until(() => appWin.evaluate(() => document.querySelector('.preview .mg-eq__status')?.textContent ?? ''))
+  check(sampleLabel.startsWith('Sample levels'), 'preview listening state uses labelled sample levels', sampleLabel)
+  check((await h.hook('runtime')).voice.phase === 'idle', 'preview leaves the real microphone alone')
+  await appWin.click('.preview-bar >> text=Timer')
+  check((await h.hook('state')).timer === null, 'preview timer is pretend: no real timer started')
+  await appWin.click('button[role=radio]:has-text("Charcoal")')
+  check(await until(() => h.island.evaluate(() => document.querySelector('.island-root')?.dataset.surface === 'charcoal')), 'charcoal surface applies to the running island')
+  await appWin.click('button[role=radio]:has-text("Comfortable")')
+  check(await until(() => h.island.evaluate(() => document.querySelector('.island-root')?.dataset.size === 'comfortable')), 'size applies live')
+  await appWin.locator('input[type=range]').nth(1).fill('70')
+  check(await until(async () => (await h.hook('state')).settings.island.opacity === 0.7), 'opacity saved')
+  const ink = await h.island.evaluate(() => getComputedStyle(document.querySelector('.pill')).color)
+  check(!/rgba\(.*0\.\d+\)/.test(ink), 'text stays fully opaque at lower background opacity', ink)
+  // reorder tiles with the keyboard buttons
+  await appWin.click('button[aria-label="Move Timer up"]')
+  check(await until(async () => (await h.hook('state')).settings.island.tiles[0].id === 'timer'), 'tiles reorder with keyboard buttons')
+  await appWin.locator('input[aria-label="Show Quick actions"]').click()
+  check(await until(async () => !(await h.hook('state')).settings.island.tiles.find((t) => t.id === 'actions').enabled), 'tiles can be turned off')
+  await appWin.screenshot({ path: join(shots, '03-settings-island.png') })
+  await appWin.click('button[role=radio]:has-text("Show during activity")')
+  check(await until(async () => !(await h.hook('islandVisible'))), 'activity mode: island hides when nothing is happening')
+  await h.hook('expandIsland')
+  check(await until(() => h.hook('islandVisible')), 'activity mode: the shortcut still summons it')
+  await h.hook('collapseIsland')
+  await appWin.click('button[role=radio]:has-text("Always show")')
 
-  step('Failed save keeps the draft and offers Retry')
-  mkdirSync(join(userData, 'panda-data.json.tmp'))
-  await a.panel.fill('.capture-input', 'this must survive a disk error')
-  await a.panel.keyboard.press('Control+Enter')
-  const errShown = await until(() => a.panel.locator('.status-line .error').count())
-  if (!errShown) console.log('    debug:', await a.panel.evaluate(() => ({ active: document.activeElement?.outerHTML.slice(0, 80), status: document.querySelector('.status-line')?.innerHTML, view: document.querySelector('.card')?.className })))
-  check(errShown, 'error is shown')
-  check((await a.panel.inputValue('.capture-input')) === 'this must survive a disk error', 'text is kept')
-  await a.panel.screenshot({ path: join(shots, '04-save-failed.png'), omitBackground: true })
-  rmSync(join(userData, 'panda-data.json.tmp'), { recursive: true })
-  await a.panel.click('button:has-text("Retry")')
-  check(await until(() => a.panel.locator('.saved').count()), 'Retry saves once the disk is back')
-  check(notesOf(await a.hook('state'), 'Alpha').some((n) => n.text === 'this must survive a disk error'), 'note landed')
+  // ======================================================== 3. shared interactions
+  step('3. Shared interactions')
+  // timer by voice (real capture → on-device Whisper → same pipeline)
+  if (wav && (await h.hook('runtime')).voice.engineReady) {
+    await h.hook('expandIsland')
+    const t0 = Date.now()
+    await h.hook('voiceStart', 'island', 'hold')
+    const phases = new Set()
+    const sawListening = await until(async () => {
+      const p = (await h.hook('runtime')).voice.phase
+      phases.add(p)
+      return p === 'listening'
+    }, 4000, 20)
+    check(sawListening && phases.has('starting'), '“Listening” shows only after capture really starts', [...phases])
+    await sleep(900)
+    const levels = await h.island.evaluate(() => [...document.querySelectorAll('.voice .mg-eq__bars span')].map((s) => +getComputedStyle(s).getPropertyValue('--mg-level')))
+    const avg = levels.reduce((a, b) => a + b, 0) / (levels.length || 1)
+    check(levels.length > 0 && avg > 0.1, 'waveform bars follow the real microphone levels', levels.map((l) => l.toFixed(2)))
+    await h.island.screenshot({ path: join(shots, '04-listening.png'), omitBackground: true })
+    await sleep(2400)
+    await h.hook('voiceRelease')
+    const got = await until(async () => (await h.hook('state')).timer, 15000)
+    const tr = (await h.hook('runtime')).voice.lastTranscript
+    check(/20|twenty/i.test(tr ?? '') && got?.durationMs === 20 * 60_000, `spoken “set a twenty minute timer” → 20:00 timer (heard: “${tr}”, ${Date.now() - t0} ms)`)
+    const msgs = (await h.hook('state')).chat.messages
+    check(msgs.some((m) => m.via === 'voice' && m.role === 'user'), 'the transcript entered the chat as your message')
+    check(await until(async () => !(await h.hook('runtime')).islandExpanded, 6000), 'island confirms, then collapses into the countdown')
+    check(await until(() => h.island.evaluate(() => !!document.querySelector('.pill .pill-time'))), 'pill shows the countdown')
+    await h.island.screenshot({ path: join(shots, '05-countdown-pill.png'), omitBackground: true })
+    // cancel a recording: nothing is sent
+    await h.hook('expandIsland')
+    const before = (await h.hook('state')).chat.messages.length
+    await h.hook('voiceStart', 'island', 'hold')
+    await until(async () => (await h.hook('runtime')).voice.phase === 'listening')
+    await h.island.keyboard.press('Escape')
+    await sleep(1200)
+    check((await h.hook('runtime')).voice.phase === 'idle' && (await h.hook('state')).chat.messages.length === before, 'Esc cancels a recording without sending it')
+    // ending capture when its indicator would disappear
+    await h.hook('voiceStart', 'island', 'hold')
+    await until(async () => (await h.hook('runtime')).voice.phase === 'listening')
+    await h.hook('act', { type: 'settings.update', patch: { island: { visibility: 'off' } } })
+    check(await until(async () => (await h.hook('runtime')).voice.phase === 'idle'), 'hiding every surface showing a recording ends the capture')
+    await h.hook('act', { type: 'settings.update', patch: { island: { visibility: 'always' } } })
+  } else skip('voice tests need espeak-ng and the bundled speech model')
 
-  step('Reduced motion')
-  await a.panel.click('[aria-label=Settings]')
-  await a.panel.click('label:has-text("Full motion")')
-  await a.panel.click('text=← Back')
-  await saveWithKeyboard(a.panel, 'motion on')
-  check(await until(() => a.buddy.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running').length > 0), 400), 'full motion: buddy animates')
-  await a.panel.click('[aria-label=Settings]')
-  await a.panel.click('label:has-text("Reduce motion")')
-  check((await a.hook('state')).settings.motion === 'reduce', 'setting saved')
-  await a.panel.screenshot({ path: join(shots, '05-settings.png'), omitBackground: true })
-  await a.panel.click('text=← Back')
+  // the same timer, typed in the island
+  await h.hook('expandIsland')
+  await h.island.fill('.composer-input', 'set a 5 minute tea timer')
+  await h.island.keyboard.press('Enter')
+  check(await until(async () => (await h.hook('state')).timer?.durationMs === 5 * 60_000 && (await h.hook('state')).timer.label === 'tea'), 'typed “set a 5 minute tea timer” uses the same action')
+  // draft and timer move between bubble and island
+  await h.island.fill('.composer-input', 'half a question about')
   await sleep(400)
-  await saveWithKeyboard(a.panel, 'motion off')
-  await sleep(60)
-  check((await a.buddy.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running').length)) === 0, 'reduced motion: no nod, no blink')
-  check(
-    (await a.panel.evaluate(() => getComputedStyle(document.querySelector('.card')).animationName)) === 'none',
-    'reduced motion: panel does not slide in'
+  await h.hook('collapseIsland')
+  await h.hook('openBubble')
+  check(await until(() => h.bubble.evaluate(() => document.querySelector('.composer-input')?.value === 'half a question about')), 'draft carries over to the bubble')
+  check((await h.hook('runtime')).composer === 'bubble', 'only one composer is active')
+  check(await until(() => h.bubble.evaluate(() => !!document.querySelector('.timer .timer-time'))), 'the bubble shows the same running timer')
+  await h.bubble.screenshot({ path: join(shots, '06-bubble.png'), omitBackground: true })
+  await h.hook('expandIsland')
+  check(await until(() => h.island.evaluate(() => document.querySelector('.composer-input')?.value === 'half a question about')), 'and back to the island')
+  await h.hook('openBubble')
+  check(await until(() => h.island.evaluate(() => !!document.querySelector('.composer.moved'))), 'the other surface offers “Continue here” instead of a second composer')
+  await h.hook('closeBubble')
+  await h.hook('act', { type: 'chat.draft', text: '' })
+  // timer controls
+  await h.hook('act', { type: 'timer.pause' })
+  const paused = (await h.hook('state')).timer
+  await sleep(1200)
+  check((await h.hook('state')).timer.remainingMs === paused.remainingMs, 'paused timer stays put')
+  await h.hook('act', { type: 'timer.resume' })
+  await h.hook('act', { type: 'timer.start', durationMs: 2000, label: 'quick' })
+  check(await until(async () => (await h.hook('state')).timer?.state === 'done', 5000), 'a timer completes')
+  const doneEvents = (await h.hook('runtime')).feedback.filter((f) => /done/.test(f.text)).length
+  await sleep(1500)
+  check(doneEvents === 1 && (await h.hook('runtime')).feedback.filter((f) => /done/.test(f.text)).length <= 1, 'completion is announced once')
+  await h.hook('act', { type: 'timer.dismiss' })
+
+  // memory: explicit, editable, separate from chat
+  await h.hook('act', { type: 'chat.send', text: 'remember that the demo is on Friday' })
+  check((await h.hook('state')).memory.some((m) => m.text === 'the demo is on Friday'), '“remember that …” saves a memory')
+  await h.hook('act', { type: 'chat.send', text: 'remember my password is hunter2' })
+  check(!(await h.hook('state')).memory.some((m) => /hunter2/.test(m.text)), 'refuses to store passwords')
+  await appWin.click('[role=tab][data-id=memory]')
+  await appWin.click('.memory-list >> text=Edit')
+  await appWin.fill('input[aria-label="Edit memory"]', 'the demo moved to Monday')
+  await appWin.keyboard.press('Enter')
+  check(await until(async () => (await h.hook('state')).memory[0]?.text === 'the demo moved to Monday'), 'memory edited in Settings')
+  await appWin.click('[role=tab][data-id=voice]')
+  await appWin.click('text=Clear chat history')
+  check(await until(async () => (await h.hook('state')).chat.messages.length === 0 && (await h.hook('state')).memory.length === 1), 'clearing chat keeps memory')
+
+  // RPS, apps with confirmation
+  await h.hook('act', { type: 'chat.send', text: 'rock paper scissors' })
+  await h.hook('act', { type: 'rps.play', choice: 'rock' })
+  check(!!(await h.hook('runtime')).rps.last, 'rock paper scissors plays a round')
+  await h.hook('act', { type: 'rps.close' })
+  await h.hook('act', { type: 'settings.update', patch: { apps: [{ id: 'a1', name: 'Editor', path: '/nonexistent/editor' }] } })
+  await h.hook('act', { type: 'chat.send', text: 'open editor' })
+  check((await h.hook('runtime')).pendingLaunch?.name === 'Editor', 'asking to open an app waits for confirmation')
+  await h.hook('act', { type: 'app.decline' })
+  check(!(await h.hook('runtime')).pendingLaunch, 'declining launches nothing')
+
+  // optional provider: errors, retry, streaming, cancel, mode indicator
+  await h.hook('act', { type: 'settings.update', patch: { chat: { provider: 'claude' } } })
+  const saved = await appWin.evaluate(() => window.panda.saveClaudeKey('test-key-for-e2e'))
+  check(saved.ok, 'API key saved through the secure store', saved)
+  const test = await appWin.evaluate(() => window.panda.testClaude())
+  check(test.ok && /Opus 5\.5/.test(test.message), 'connection test', test)
+  claudeMode = 'error'
+  await h.hook('act', { type: 'chat.send', text: 'What is the capital of Peru?' })
+  const err = await until(async () => (await h.hook('runtime')).feedback.find((f) => f.kind === 'error' && f.retry === 'chat'), 8000)
+  check(!!err, 'service error shows and stays until retried', err?.text)
+  claudeMode = 'ok'
+  await h.hook('act', { type: 'chat.retry' })
+  const reply = await until(async () => (await h.hook('state')).chat.messages.find((m) => m.by === 'claude' && m.status === 'done'), 8000)
+  check(reply?.text.startsWith('Lima.'), 'retry streams the reply', reply)
+  check(!(await h.hook('runtime')).feedback.some((f) => f.kind === 'error' && f.retry === 'chat'), 'the chat error clears after a successful retry')
+  claudeMode = 'slow'
+  await h.hook('act', { type: 'chat.send', text: 'Another question' })
+  await until(async () => (await h.hook('runtime')).requestId)
+  await h.hook('act', { type: 'chat.cancel' })
+  await sleep(2500)
+  const last = (await h.hook('state')).chat.messages.at(-1)
+  check(last.status === 'cancelled' && !/llamas/.test(last.text), 'cancel stops the request and its late text is ignored', last)
+  await h.hook('expandIsland')
+  check((await h.island.locator('.mode-pill').textContent()) === 'Claude', 'mode indicator says Claude')
+  await h.hook('act', { type: 'settings.update', patch: { chat: { provider: 'local' } } })
+  check(await until(async () => (await h.island.locator('.mode-pill').textContent()) === 'Local'), 'and Local when it’s off')
+  await h.hook('collapseIsland')
+
+  // restart: chat, memory, settings, timer all survive, timer without drift
+  await h.hook('act', { type: 'timer.start', durationMs: 10 * 60_000 })
+  await h.hook('act', { type: 'chat.send', text: 'hello' })
+  const beforeQuit = await h.hook('state')
+  const errs1 = [...h.errors]
+  await quit(h)
+  await sleep(2000)
+  h = await launch(userData)
+  const after = await h.hook('state')
+  check(JSON.stringify(after.memory) === JSON.stringify(beforeQuit.memory), 'memory survives a restart')
+  check(after.chat.messages.length === beforeQuit.chat.messages.length, 'chat survives a restart')
+  check(after.settings.island.surface === 'charcoal' && after.settings.island.tiles[0].id === 'timer', 'island settings survive a restart')
+  check(after.timer?.endsAt === beforeQuit.timer.endsAt && after.timer.state === 'running', 'timer keeps its end time across the restart (no drift)')
+  check(errs1.length === 0, 'no renderer errors in the first session', errs1)
+
+  // ======================================================== 4. motion
+  step('4. Motion libraries and reduced motion')
+  await h.hook('act', { type: 'settings.update', patch: { motion: 'full' } })
+  await h.hook('expandIsland')
+  await sleep(500)
+  const mounted = await h.island.evaluate(() => ({
+    morph: !!document.querySelector('.mp-popover .mp-popover__content'),
+    sliding: !!document.querySelector('.mp-sn'),
+    ring: !!document.querySelector('.mg-ring'),
+    chat: !!document.querySelector('.mg-chat'),
+    toasts: !!document.querySelector('.mg-toasts')
+  }))
+  check(Object.values(mounted).every(Boolean), 'island mounts MorphingPopover, SlidingNumber, ProgressRing, ChatTypingRelay, ToastStack', mounted)
+  const appWin2 = await (async () => {
+    await h.hook('openApp', 'island')
+    const w = await until(() => h.win('app.html'), 8000)
+    await w.waitForLoadState('domcontentloaded')
+    await until(() => w.locator('.mg-reorder').count())
+    return w
+  })()
+  const settingsMounted = await appWin2.evaluate(() => ({ tabs: !!document.querySelector('.mp-ab-bg'), reorder: !!document.querySelector('.mg-reorder') }))
+  check(settingsMounted.tabs && settingsMounted.reorder, 'Settings mounts AnimatedBackground (tabs) and DragReorderList (tiles)', settingsMounted)
+  await appWin2.click('button[role=radio]:has-text("Cream")')
+  const revealSeen = await until(() => appWin2.evaluate(() => !!document.querySelector('.reveal')), 400, 10)
+  check(revealSeen, 'cream/charcoal switch reveals with the circle helper')
+  await appWin2.click('.preview-bar >> text=Listening')
+  check((await appWin2.locator('.preview .mg-eq').count()) > 0, 'WaveformEqualizer runs on labelled sample levels in the preview')
+  await h.hook('collapseIsland')
+  await h.hook('act', { type: 'settings.update', patch: { motion: 'reduced' } })
+  await h.hook('expandIsland')
+  await sleep(300)
+  const reducedState = await h.island.evaluate(() => ({
+    sliding: !!document.querySelector('.mp-sn'),
+    staticTime: !!document.querySelector('.timer-time') && !document.querySelector('.timer-time .mp-sn'),
+    running: document.getAnimations().filter((a) => a.playState === 'running').length,
+    controls: document.querySelectorAll('.panel button').length
+  }))
+  check(!reducedState.sliding && reducedState.staticTime, 'Reduced: countdown is static text', reducedState)
+  check(reducedState.running === 0, 'Reduced: nothing animating in the open island', reducedState)
+  check(reducedState.controls > 5, 'Reduced: every control is still there', reducedState)
+  const buddyAnims = await h.buddy.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)
+  check(buddyAnims === 0, 'Reduced: Panda holds still', buddyAnims)
+  await h.hook('collapseIsland')
+  await h.hook('act', { type: 'settings.update', patch: { motion: 'system' } })
+  check(h.errors.length === 0, 'no renderer errors in the second session', h.errors)
+  await quit(h)
+  h = null
+
+  // ======================================================== notebook migration
+  step('Existing Panda data becomes the Notebook')
+  writeFileSync(
+    join(userData2, 'panda-data.json'),
+    JSON.stringify({
+      version: 1,
+      projects: [{ id: 'p1', name: 'Alpha', createdAt: 1, nextStep: { text: 'Write the failing test first', setAt: 2 } }],
+      notes: [{ id: 'n1', projectId: 'p1', text: 'retry logic in sync.ts', kind: 'text', createdAt: 3, updatedAt: 3 }],
+      selectedProjectId: 'p1',
+      settings: { shortcut: 'Control+Shift+Space', motion: 'system', dismissOnBlur: true, openAtLogin: false },
+      buddy: { x: 500, y: 500, hidden: false },
+      draft: { text: '', updatedAt: 0 }
+    })
   )
-  await a.panel.click('[aria-label=Settings]')
-  await a.panel.click('label:has-text("Match my system setting")')
-  await a.panel.click('text=← Back')
-
-  step('Buddy: click, hit area, drag, recovery')
-  await a.panel.keyboard.press('Escape')
-  await until(async () => !(await a.hook('panelVisible')))
-  if (hasXdo) {
-    let bb = await a.hook('buddyBounds')
-    xdo('mousemove', bb.x + 3, bb.y + 3)
-    await sleep(100)
-    xdo('click', '1')
-    await sleep(400)
-    check(!(await a.hook('panelVisible')), 'clicking transparent space around the panda does nothing')
-    xdo('mousemove', bb.x + 58, bb.y + 70)
-    await sleep(100)
-    xdo('click', '1')
-    check(await until(() => a.hook('panelVisible')), 'clicking the panda opens the panel')
-    xdo('click', '1')
-    check(await until(async () => !(await a.hook('panelVisible'))), 'clicking it again tucks the panel away')
-
-    // real drag
-    xdo('mousemove', bb.x + 58, bb.y + 70)
-    xdo('mousedown', '1')
-    for (let i = 1; i <= 12; i++) {
-      xdo('mousemove', Math.round(bb.x + 58 - i * 70), Math.round(bb.y + 70 - i * 40))
-      await sleep(25)
-    }
-    xdo('mouseup', '1')
-    await sleep(500)
-    const moved = await a.hook('buddyBounds')
-    check(Math.abs(moved.x - (bb.x - 840)) <= 4 && Math.abs(moved.y - (bb.y - 480)) <= 4, 'drag moves the buddy', { bb, moved })
-    check(!(await a.hook('panelVisible')), 'a drag is not a click')
-    const saved = (await a.hook('state')).buddy
-    check(saved && saved.x === moved.x && saved.y === moved.y, 'new position saved', saved)
-    // drag it half off-screen; it should snap back inside
-    bb = moved
-    xdo('mousemove', bb.x + 58, bb.y + 70)
-    xdo('mousedown', '1')
-    for (let i = 1; i <= 10; i++) {
-      xdo('mousemove', bb.x + 58 - i * 60, bb.y + 70)
-      await sleep(20)
-    }
-    xdo('mousemove', 2, bb.y + 70)
-    await sleep(30)
-    xdo('mouseup', '1')
-    await sleep(500)
-    const edge = await a.hook('buddyBounds')
-    check(edge.x >= wa.x, 'dropping it off the edge pulls it back on screen', edge)
-    await a.hook('showPanel', 'home', true)
-    const pr = await a.hook('panelBounds')
-    check(pr.x >= edge.x + edge.width, 'with the buddy on the left, the panel opens to its right', { pr, edge })
-    await a.hook('hidePanel')
-  } else {
-    console.log('  – real click/drag skipped (no xdotool); covered by geometry unit tests')
-  }
-  // simulate the buddy's monitor disappearing
-  await a.hook('setBuddyBounds', { x: 5000, y: 4000, width: 116, height: 108 })
-  await a.hook('ensureBuddyVisible')
-  const rescued = await a.hook('buddyBounds')
-  check(rescued.x + rescued.width <= wa.width && rescued.y + rescued.height <= wa.height, 'buddy stranded off-screen is brought back', rescued)
-  if (hasXdo) {
-    // put it somewhere recognisable for the restart check
-    await a.hook('setBuddyBounds', { x: 700, y: 400, width: 116, height: 108 })
-    await a.hook('ensureBuddyVisible')
-    const p = await a.hook('buddyBounds')
-    xdo('mousemove', p.x + 58, p.y + 70)
-    xdo('mousedown', '1')
-    xdo('mousemove', p.x + 58 + 10, p.y + 70 + 10)
-    await sleep(30)
-    xdo('mousemove', p.x + 58 + 20, p.y + 70 + 20)
-    await sleep(30)
-    xdo('mouseup', '1')
-    await sleep(400)
-  } else {
-    await a.hook('setBuddyBounds', { x: 720, y: 420, width: 116, height: 108 })
-  }
-
-  step('Tray menu')
-  const labels = await a.hook('menuLabels')
-  for (const l of ['Open Panda', 'Hide buddy', 'Settings', 'Quit']) check(labels.includes(l), `tray has “${l}”`)
-  await a.hook('clickMenu', 'Hide buddy')
-  check(await until(async () => !(await a.hook('buddyVisible'))), 'Hide buddy hides it')
-  check((await a.hook('menuLabels')).includes('Show buddy'), 'menu now offers Show buddy')
-  await a.hook('clickMenu', 'Open Panda')
-  check(await until(() => a.hook('panelVisible')), 'Open Panda works while the buddy is hidden')
-  const ph = await a.hook('panelBounds')
-  check(ph.x + ph.width <= wa.width && ph.y + ph.height <= wa.height, 'panel stays on screen with no buddy', ph)
-  await a.hook('hidePanel')
-  await a.hook('clickMenu', 'Show buddy')
-  check(await until(() => a.hook('buddyVisible')), 'Show buddy restores it')
-
-  step('Quit and reopen')
-  const before = await a.hook('state')
-  const buddyBefore = await a.hook('buddyBounds')
-  const closed = a.app.waitForEvent('close')
-  await a.app.evaluate(() => setTimeout(() => globalThis.__panda.clickMenu('Quit'), 50))
-  await closed
-  a = await launch(userData)
-  const after = await a.hook('state')
-  check(JSON.stringify(after.projects) === JSON.stringify(before.projects), 'projects and next steps restored')
-  check(JSON.stringify(after.notes) === JSON.stringify(before.notes), 'notes restored')
-  check(after.selectedProjectId === before.selectedProjectId, 'selected project restored')
-  const nsAlpha = after.projects.find((p) => p.name === 'Alpha').nextStep?.text
-  const nsBeta = after.projects.find((p) => p.name === 'Beta').nextStep?.text
-  check(nsAlpha === 'Write the failing test for retry() first' && nsBeta?.startsWith('Ask Dana'), 'one next step per project', [nsAlpha, nsBeta])
-  const buddyAfter = await a.hook('buddyBounds')
-  check(buddyAfter.x === buddyBefore.x && buddyAfter.y === buddyBefore.y, 'buddy position restored', { buddyBefore, buddyAfter })
-  await summon(a)
-  check((await projectName(a.panel)) === 'Alpha', 'reopens on the last project')
-  check((await a.panel.locator('.next-step-text').textContent()) === nsAlpha, 'Back to it shows the next step')
-
-  step('Shortcut already taken')
-  b = await launch(userDataB)
-  const sb = await b.hook('shortcut')
-  check(!sb.registered && /already used/.test(sb.problem ?? ''), 'second app sees the conflict', sb)
-  check((await b.hook('menuLabels')).some((l) => l.startsWith('Shortcut unavailable')), 'tray offers a fix')
-  await b.hook('showPanel', 'home', true)
-  check(await until(() => b.panel.locator('.banner').count()), 'panel shows the problem with a way out')
-  await b.panel.screenshot({ path: join(shots, '06-shortcut-taken.png'), omitBackground: true })
-  await b.panel.click('.banner >> text=Choose another')
-  await b.panel.click('button:has-text("Change shortcut")')
-  await b.panel.keyboard.press('Control+Alt+KeyP')
-  check(await until(async () => (await b.hook('shortcut')).registered), 'recorded Ctrl+Alt+P and it registered')
-  check((await b.hook('state')).settings.shortcut === 'Control+Alt+P', 'new shortcut saved')
-  await b.hook('hidePanel')
-  if (hasXdo) {
-    xdo('key', 'ctrl+alt+p')
-    check(await until(() => b.hook('panelVisible')), 'the new shortcut opens the panel')
-  }
+  h = await launch(userData2, { mic: null })
+  const m = await h.hook('state')
+  check(m.version === 2 && m.notebook.projects[0].name === 'Alpha' && m.notebook.notes[0].text === 'retry logic in sync.ts', 'v1 projects and notes preserved')
+  check(existsSync(join(userData2, 'panda-data.v1-backup.json')), 'original file backed up before migrating')
+  await h.hook('openApp', 'notebook')
+  const nbWin = await until(() => h.win('app.html'), 8000)
+  await nbWin.waitForLoadState('domcontentloaded')
+  check(await until(async () => (await nbWin.locator('.next-step-text').count()) > 0), 'Notebook shows the old Back to it card')
+  check((await nbWin.locator('.next-step-text').textContent()) === 'Write the failing test first', 'with its next step')
+  await nbWin.screenshot({ path: join(shots, '07-notebook.png') })
+  await quit(h)
+  h = await launch(userData2, { mic: null })
+  check((await h.hook('state')).notebook.notes.length === 1, 'migrating again changes nothing')
+  await quit(h)
+  h = null
 } catch (err) {
   failures.push(String(err?.stack ?? err))
   console.error(err)
 } finally {
-  for (const h of [a, b]) {
-    try {
-      await h?.hook('quit')
-    } catch {}
-    try {
-      await h?.app.close()
-    } catch {}
-  }
-  for (const d of [userData, userDataB]) if (existsSync(d)) rmSync(d, { recursive: true, force: true })
+  if (h) await quit(h).catch(() => {})
+  for (const p of procs) p.kill()
+  claude.close()
+  for (const d of [userData, userData2, work]) rmSync(d, { recursive: true, force: true })
 }
 
-console.log(`\n${passed} passed, ${failures.length} failed${failures.length ? ':\n - ' + failures.join('\n - ') : ''}`)
+console.log(`\n${passed} passed, ${failures.length} failed, ${skipped.length} skipped${failures.length ? ':\n - ' + failures.join('\n - ') : ''}`)
 console.log(`screenshots: ${shots}`)
 process.exit(failures.length ? 1 : 0)

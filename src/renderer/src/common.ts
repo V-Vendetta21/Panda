@@ -1,22 +1,3 @@
-import { useEffect, useState } from 'react'
-import type { MotionPreference } from '../../shared/types.ts'
-
-const query = '(prefers-reduced-motion: reduce)'
-
-/** True when animations should be minimal: the Panda setting, or the OS setting when set to "system". */
-export function useReducedMotion(pref: MotionPreference | undefined): boolean {
-  const [system, setSystem] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const mq = window.matchMedia(query)
-    const on = () => setSystem(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  if (pref === 'reduce') return true
-  if (pref === 'full') return false
-  return system
-}
-
 export function relativeTime(ts: number, now = Date.now()): string {
   const s = Math.round((now - ts) / 1000)
   if (s < 45) return 'just now'
