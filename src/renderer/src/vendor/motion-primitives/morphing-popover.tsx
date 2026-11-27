@@ -68,11 +68,15 @@ export function MorphingPopoverContent({ children, className, initialFocus, ...p
   if (!ctx) throw new Error('MorphingPopoverContent must be used within MorphingPopover')
   const ref = useRef<HTMLDivElement>(null)
 
+  // Panda change: focus once per opening. The caller may swap `initialFocus` while open
+  // (the island's tabs), and that must not pull focus away from what you're using.
+  const focusRef = useRef(initialFocus)
+  focusRef.current = initialFocus
   useEffect(() => {
     if (!ctx.isOpen) return
-    const target = initialFocus?.current ?? ref.current?.querySelector<HTMLElement>('textarea, input, button')
+    const target = focusRef.current?.current ?? ref.current?.querySelector<HTMLElement>('textarea, input, [role=tab][aria-selected=true], button')
     requestAnimationFrame(() => target?.focus())
-  }, [ctx.isOpen, initialFocus])
+  }, [ctx.isOpen])
 
   return (
     <AnimatePresence onExitComplete={ctx.onExitComplete}>

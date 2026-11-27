@@ -675,12 +675,4 @@ kbd {
   opacity: 0;
 }
 
-/* scrollbars that fit the paper */
-::-webkit-scrollbar {
-  width: 10px;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--paper-3);
-  border: 3px solid var(--paper);
-  border-radius: 10px;
-}
+/* scrollbars: see styles/scrollbar.css (Settings → Appearance) */

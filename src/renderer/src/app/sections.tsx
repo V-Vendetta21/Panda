@@ -1,7 +1,7 @@
 // The other Settings pages: Character, Voice & chat, Memory, Quick actions, General.
 
 import { useState } from 'react'
-import type { AppShortcut, SettingsPatch, Snapshot } from '../../../shared/types.ts'
+import { DEFAULT_MODELS, PROVIDER_LABEL, type AppShortcut, type ChatProvider, type RemoteProvider, type SettingsPatch, type Snapshot } from '../../../shared/types.ts'
 import { useSystemReduced } from '../lib/motion.ts'
 import { api } from '../lib/use-panda.ts'
 import { MotionChooser } from './IslandSettings.tsx'
@@ -61,9 +61,6 @@ export function CharacterSettings({ snap }: { snap: Snapshot }) {
 export function VoiceChatSettings({ snap }: { snap: Snapshot }) {
   const s = snap.state.settings
   const r = snap.runtime
-  const [key, setKey] = useState('')
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [testing, setTesting] = useState(false)
   return (
     <div className="settings-page">
       <h1>Voice &amp; chat</h1>
@@ -83,70 +80,7 @@ export function VoiceChatSettings({ snap }: { snap: Snapshot }) {
       </fieldset>
       <fieldset className="group">
         <legend>Chat</legend>
-        <div className="seg" role="radiogroup" aria-label="Chat mode">
-          {(
-            [
-              ['local', 'Local only'],
-              ['claude', 'Local + Claude']
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} role="radio" aria-checked={s.chat.provider === v} className={s.chat.provider === v ? 'on' : ''} onClick={() => update({ chat: { provider: v } })}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <p className="muted small">
-          Timers, memory, notes, apps and the game always run on this computer. With Claude on, other questions go to Anthropic’s API along with this
-          conversation, and your memory only if you tick “share memory” in the composer. No account is needed for the local mode.
-        </p>
-        {s.chat.provider === 'claude' && (
-          <>
-            <div className="row">
-              <span className="label">API key</span>
-              {r.hasClaudeKey ? (
-                <>
-                  <span className="ok-pill">Saved securely</span>
-                  <button className="btn small ghost" onClick={() => void api.clearClaudeKey()}>Remove key</button>
-                </>
-              ) : (
-                <>
-                  <input type="password" className="textfield" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" aria-label="Anthropic API key" autoComplete="off" />
-                  <button
-                    className="btn small primary"
-                    disabled={!key}
-                    onClick={async () => {
-                      const res = await api.saveClaudeKey(key)
-                      setKey('')
-                      setMsg(res.ok ? { ok: true, text: 'Key saved with your system’s credential protection.' } : { ok: false, text: res.error ?? 'Couldn’t save the key.' })
-                    }}
-                  >
-                    Save
-                  </button>
-                </>
-              )}
-            </div>
-            {!r.secureStorage && <p className="warn-box">This system has no secure credential store, so Panda won’t save an API key here.</p>}
-            <label className="field">
-              Model
-              <input className="textfield" value={s.chat.model} onChange={(e) => update({ chat: { model: e.target.value.trim() } })} spellCheck={false} />
-            </label>
-            <div className="row">
-              <button
-                className="btn small"
-                disabled={!r.hasClaudeKey || testing}
-                onClick={async () => {
-                  setTesting(true)
-                  const res = await api.testClaude()
-                  setTesting(false)
-                  setMsg({ ok: res.ok, text: res.message })
-                }}
-              >
-                {testing ? 'Testing…' : 'Test connection'}
-              </button>
-            </div>
-            {msg && <p className={msg.ok ? 'ok-text' : 'field-error'} role="status">{msg.text}</p>}
-          </>
-        )}
+        <ProviderSettings snap={snap} />
         <div className="row">
           <button className="btn small ghost" onClick={() => void api.act({ type: 'chat.clear' })} disabled={!snap.state.chat.messages.length}>
             Clear chat history
@@ -296,5 +230,145 @@ export function GeneralSettings({ snap }: { snap: Snapshot }) {
         <button className="btn small ghost" onClick={() => api.openDataFolder()}>Show data file</button>
       </fieldset>
     </div>
+  )
+}
+
+const PROVIDERS: ChatProvider[] = ['local', 'claude', 'openai', 'groq', 'custom']
+const KEY_HINT: Record<RemoteProvider, { placeholder: string; where: string; company: string }> = {
+  claude: { placeholder: 'sk-ant-…', where: 'console.anthropic.com', company: 'Anthropic' },
+  openai: { placeholder: 'sk-…', where: 'platform.openai.com', company: 'OpenAI' },
+  groq: { placeholder: 'gsk_…', where: 'console.groq.com', company: 'Groq' },
+  custom: { placeholder: 'API key', where: 'your provider', company: 'the server at the base URL' }
+}
+
+/** Pick who answers open-ended questions, and keep one API key per provider. */
+function ProviderSettings({ snap }: { snap: Snapshot }) {
+  const s = snap.state.settings
+  const r = snap.runtime
+  const p = s.chat.provider
+  const [key, setKey] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [testing, setTesting] = useState(false)
+  const [models, setModels] = useState<Partial<Record<RemoteProvider, string[]>>>({})
+  const [baseUrl, setBaseUrl] = useState(s.chat.customBaseUrl)
+  const choose = (v: ChatProvider) => {
+    setKey('')
+    setMsg(null)
+    update({ chat: { provider: v } })
+  }
+  return (
+    <>
+      <div className="seg wrap" role="radiogroup" aria-label="Chat provider">
+        {PROVIDERS.map((v) => (
+          <button key={v} role="radio" aria-checked={p === v} className={p === v ? 'on' : ''} onClick={() => choose(v)}>
+            {v === 'local' ? 'Local only' : PROVIDER_LABEL[v]}
+            {v !== 'local' && r.keys[v] && <span className="key-dot" aria-label="key saved" />}
+          </button>
+        ))}
+      </div>
+      <p className="muted small">
+        Timers, memory, notes, apps and the games always run on this computer.{' '}
+        {p === 'local'
+          ? 'In Local only mode nothing leaves this computer and no account is needed.'
+          : `Other questions go to ${KEY_HINT[p].company} along with this conversation, and your memory only if you tick “share memory” in the composer. Without a saved key Panda stays local.`}
+      </p>
+      {p !== 'local' && (
+        <>
+          {p === 'custom' && (
+            <label className="field">
+              Base URL (OpenAI-compatible, for example a local server or another provider)
+              <input
+                className="textfield"
+                value={baseUrl}
+                placeholder="https://api.example.com/v1"
+                spellCheck={false}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                onBlur={() => update({ chat: { customBaseUrl: baseUrl.trim() } })}
+                aria-invalid={!!baseUrl && !/^https?:\/\/[^\s]+$/.test(baseUrl.trim())}
+              />
+            </label>
+          )}
+          <div className="row">
+            <span className="label">{PROVIDER_LABEL[p]} API key</span>
+            {r.keys[p] ? (
+              <>
+                <span className="ok-pill">Saved securely</span>
+                <button
+                  className="btn small ghost"
+                  onClick={async () => {
+                    await api.clearKey(p)
+                    setMsg({ ok: true, text: 'Key removed.' })
+                  }}
+                >
+                  Remove key
+                </button>
+              </>
+            ) : (
+              <form
+                className="row"
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  if (!key) return
+                  const res = await api.saveKey(p, key)
+                  setKey('')
+                  setMsg(res.ok ? { ok: true, text: 'Key saved with your system’s credential protection.' } : { ok: false, text: res.error ?? 'Couldn’t save the key.' })
+                }}
+              >
+                <input
+                  type="password"
+                  className="textfield"
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder={KEY_HINT[p].placeholder}
+                  aria-label={`${PROVIDER_LABEL[p]} API key`}
+                  autoComplete="off"
+                />
+                <button className="btn small primary" disabled={!key}>
+                  Save
+                </button>
+              </form>
+            )}
+          </div>
+          <p className="muted small">Get a key at {KEY_HINT[p].where}. Each provider keeps its own key; switching providers never deletes one.</p>
+          {!r.secureStorage && <p className="warn-box">This system has no secure credential store, so Panda won’t save an API key here.</p>}
+          <label className="field">
+            Model
+            <input
+              className="textfield"
+              list={`models-${p}`}
+              value={s.chat.models[p]}
+              placeholder={DEFAULT_MODELS[p] || 'model name'}
+              onChange={(e) => update({ chat: { models: { ...s.chat.models, [p]: e.target.value.trim() } } })}
+              spellCheck={false}
+            />
+            <datalist id={`models-${p}`}>
+              {(models[p] ?? []).map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+          </label>
+          <div className="row">
+            <button
+              className="btn small"
+              disabled={!r.keys[p] || testing}
+              onClick={async () => {
+                setTesting(true)
+                const res = await api.testProvider(p)
+                setTesting(false)
+                if (res.models?.length) setModels((m) => ({ ...m, [p]: res.models }))
+                setMsg({ ok: res.ok, text: res.message })
+              }}
+            >
+              {testing ? 'Testing…' : 'Test connection'}
+            </button>
+          </div>
+        </>
+      )}
+      {msg && (
+        <p className={msg.ok ? 'ok-text' : 'field-error'} role="status">
+          {msg.text}
+        </p>
+      )}
+    </>
   )
 }

@@ -41,7 +41,7 @@ export function InkCatch({ settings, motion, active }: GameProps) {
   const untimed = settings.games.untimed || motion === 'reduced'
   useGameClock('ink', session, active, !!g && !g.ink.done)
 
-  const react = (s: Ink, ink: InkState, kind: Ink['flash'] extends infer F ? (F extends { kind: infer K } ? K : never) : never, lane: number, now: number): Ink => {
+  const react = (s: Ink, ink: InkState, kind: 'caught' | 'missed' | 'early', lane: number, now: number): Ink => {
     let { mood, say, beat } = s
     if (kind === 'caught') {
       mood = ink.streak > 0 && ink.streak % 4 === 0 ? 'nod' : 'watch'
@@ -186,7 +186,7 @@ export function InkCatch({ settings, motion, active }: GameProps) {
             <span className="lane-num">{l + 1}</span>
           </button>
         ))}
-        <span className="zone-label" style={{ top: `calc(${CATCH_Y}% - 16px)` }}>
+        <span className="zone-label" style={{ top: `calc(${CATCH_Y}% - 27px)` }}>
           Catch zone
         </span>
       </div>

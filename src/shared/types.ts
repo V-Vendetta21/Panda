@@ -344,7 +344,7 @@ export interface PandaApi {
   stopSpeaking(): void
   onLevels(cb: (levels: number[]) => void): () => void
   // windows
-  island(cmd: 'expand' | 'collapse' | 'toggle'): void
+  island(cmd: 'expand' | 'collapse' | 'toggle' | 'games'): void
   islandResize(size: { width: number; height: number }): void
   bubble(cmd: 'open' | 'close' | 'toggle'): void
   bubbleResize(size: { width: number; height: number }): void

@@ -94,7 +94,7 @@ export function BambooBluff({ settings, motion, active }: GameProps) {
     if (g.picked !== null || g.done || session.paused) return
     const j = judge(r, i, g.hints)
     sounds.play('tile-flip')
-    setTimeout(() => sounds.play(j.correct ? 'panda-nod' : 'miss'), 180)
+    sounds.play(j.correct ? 'panda-nod' : 'miss')
     games.update<Bluff>('bluff', (s) => ({ ...s, state: { ...s.state, picked: i, ruledOut: j.ruledOutBy, score: s.state.score + (j.correct ? 1 : 0), hints: 2, beat: s.state.beat + 1 } }))
   }
 

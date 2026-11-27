@@ -2,7 +2,7 @@
 // send the same actions, so both surfaces show one conversation, one timer, one draft.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { formatClock, timerRemaining } from '../../../shared/state.ts'
+import { activeProvider, formatClock, timerRemaining } from '../../../shared/state.ts'
 import type { Action, EffectiveMotion, PersistedState, Runtime, Surface, Timer } from '../../../shared/types.ts'
 import { api } from '../lib/use-panda.ts'
 import { ChatTypingRelay } from '../vendor/layerwake/chat-typing-relay.tsx'
@@ -254,6 +254,7 @@ export function Composer({ state, runtime, ctx, inputRef }: { state: PersistedSt
   const ref = inputRef ?? local
   const editing = useRef(false)
   const s = state.settings
+  const active = activeProvider(s, runtime)
 
   // Take the shared draft whenever this surface (re)gains the composer.
   useEffect(() => {
@@ -323,10 +324,10 @@ export function Composer({ state, runtime, ctx, inputRef }: { state: PersistedSt
         >
           {s.voice.speakReplies ? 'Voice on' : 'Muted'}
         </button>
-        <span className="mode" title={s.chat.provider === 'claude' ? 'Open-ended questions go to Claude' : 'Everything stays on this computer'}>
-          {s.chat.provider === 'claude' && runtime.hasClaudeKey ? (
+        <span className="mode" title={active.remote ? `Open-ended questions go to ${active.label}` : 'Everything stays on this computer'}>
+          {active.remote ? (
             <>
-              <span className="dot remote" /> Claude
+              <span className="dot remote" /> {active.label}
               <label className="ctx-chip">
                 <input
                   type="checkbox"

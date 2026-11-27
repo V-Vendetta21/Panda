@@ -116,8 +116,31 @@ const claude = createServer((req, res) => {
     })
     return
   }
+  // OpenAI-compatible stand-in (OpenAI, Groq and custom providers all speak this).
+  if (req.method === 'GET' && req.url === '/v1/models') {
+    oaiSeen.push({ path: req.url, auth: req.headers.authorization })
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ object: 'list', data: [{ id: 'stand-in-large' }, { id: 'stand-in-small' }] }))
+    return
+  }
+  if (req.method === 'POST' && req.url === '/v1/chat/completions') {
+    let body = ''
+    req.on('data', (d) => (body += d))
+    req.on('end', async () => {
+      oaiSeen.push({ path: req.url, auth: req.headers.authorization, body: JSON.parse(body) })
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      for (const word of ['Bamboo ', 'is ', 'a ', 'grass.']) {
+        res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: word } }] })}\n\n`)
+        await sleep(30)
+      }
+      res.write('data: [DONE]\n\n')
+      res.end()
+    })
+    return
+  }
   res.writeHead(404).end()
 })
+const oaiSeen = []
 await new Promise((r) => claude.listen(0, '127.0.0.1', r))
 const claudeUrl = `http://127.0.0.1:${claude.address().port}`
 
@@ -312,7 +335,7 @@ try {
   step('2. Island and settings')
   const pill = await h.hook('islandBounds')
   check(pill.y === wa.y + 8 && Math.abs(pill.x + pill.width / 2 - (wa.x + wa.width / 2)) <= 1, 'island centred at the top of the work area', pill)
-  check(pill.width < 220 && pill.height < 70, 'idle island window hugs the pill (title bars around it stay clickable)', pill)
+  check(pill.width < 270 && pill.height < 70, 'idle island window hugs the pill (title bars around it stay clickable)', pill)
   check(!(await h.hook('islandFocusable')), 'idle island never activates itself')
   if (hasXdo) xdo('key', 'ctrl+shift+space')
   else await h.hook('expandIsland')
@@ -331,14 +354,14 @@ try {
   check(!(await h.hook('islandFocusable')), 'and it goes back to not taking focus')
   const pillAgain = await until(async () => {
     const b = await h.hook('islandBounds')
-    return b.width < 220 ? b : null
+    return b.width < 270 ? b : null
   })
   check(!!pillAgain, 'window shrinks back to the pill after the morph')
   // rapid open/close
   for (let i = 0; i < 8; i++) await (i % 2 ? h.hook('collapseIsland') : h.hook('expandIsland'))
   await sleep(900)
   const rapid = await h.hook('islandBounds')
-  check(!(await h.hook('runtime')).islandExpanded && rapid.width < 220, 'rapid open/close settles in the right state and size', rapid)
+  check(!(await h.hook('runtime')).islandExpanded && rapid.width < 270, 'rapid open/close settles in the right state and size', rapid)
   // fullscreen
   await h.hook('setFullscreen', true)
   check(await until(async () => !(await h.hook('islandVisible'))), 'hidden while a full-screen app is in front (default)')
@@ -491,9 +514,9 @@ try {
 
   // optional provider: errors, retry, streaming, cancel, mode indicator
   await h.hook('act', { type: 'settings.update', patch: { chat: { provider: 'claude' } } })
-  const saved = await appWin.evaluate(() => window.panda.saveClaudeKey('test-key-for-e2e'))
+  const saved = await appWin.evaluate(() => window.panda.saveKey('claude', 'test-key-for-e2e'))
   check(saved.ok, 'API key saved through the secure store', saved)
-  const test = await appWin.evaluate(() => window.panda.testClaude())
+  const test = await appWin.evaluate(() => window.panda.testProvider('claude'))
   check(test.ok && /Opus 5\.5/.test(test.message), 'connection test', test)
   claudeMode = 'error'
   await h.hook('act', { type: 'chat.send', text: 'What is the capital of Peru?' })
@@ -517,6 +540,194 @@ try {
   check(await until(async () => (await h.island.locator('.mode-pill').textContent()) === 'Local'), 'and Local when it’s off')
   await h.hook('collapseIsland')
 
+  // other providers: a custom OpenAI-compatible server, with its own key
+  await h.hook('act', { type: 'settings.update', patch: { chat: { provider: 'custom', customBaseUrl: `${claudeUrl}/v1`, models: { ...(await h.hook('state')).settings.chat.models, custom: 'stand-in-large' } } } })
+  const noKey = await appWin.evaluate(() => window.panda.testProvider('custom'))
+  check(!noKey.ok, 'custom provider without a key is not used', noKey)
+  check((await appWin.evaluate(() => window.panda.saveKey('custom', 'test-custom-key'))).ok, 'a second provider gets its own key')
+  check((await h.hook('runtime')).keys.claude && (await h.hook('runtime')).keys.custom, 'both keys are kept')
+  const oaiTest = await appWin.evaluate(() => window.panda.testProvider('custom'))
+  check(oaiTest.ok && oaiTest.models?.includes('stand-in-small'), 'connection test lists the server’s models', oaiTest)
+  await h.hook('act', { type: 'chat.send', text: 'What is bamboo?' })
+  const oaiReply = await until(async () => (await h.hook('state')).chat.messages.find((m) => m.by === 'custom' && m.status === 'done'), 8000)
+  check(oaiReply?.text === 'Bamboo is a grass.', 'OpenAI-compatible reply streams in', oaiReply)
+  const sent = oaiSeen.find((r) => r.path === '/v1/chat/completions')
+  check(sent?.auth === 'Bearer test-custom-key' && sent.body.model === 'stand-in-large' && sent.body.stream === true, 'request uses that provider’s key and model', sent && { auth: sent.auth, model: sent.body.model })
+  await h.hook('expandIsland')
+  check(await until(async () => (await h.island.locator('.mode-pill').textContent()) === 'Custom'), 'mode indicator names the provider')
+  await h.hook('collapseIsland')
+  await appWin.click('[role=tab][data-id=voice]')
+  for (const name of ['Local only', 'Claude', 'OpenAI', 'Groq', 'Custom']) check((await appWin.locator(`[aria-label="Chat provider"] button:has-text("${name}")`).count()) === 1, `Settings offers ${name}`)
+  await appWin.click('[aria-label="Chat provider"] button:has-text("Groq")')
+  check(await until(async () => (await h.hook('state')).settings.chat.provider === 'groq'), 'choosing Groq saves the provider')
+  check((await appWin.locator('input[aria-label="Groq API key"]').getAttribute('placeholder')) === 'gsk_…', 'Groq asks for its own key')
+  await h.hook('act', { type: 'chat.send', text: 'Anything else?' })
+  check(await until(async () => { const m = (await h.hook('state')).chat.messages.at(-1); return m.role === 'panda' && m.by === 'local' }), 'without a Groq key Panda answers locally', (await h.hook('state')).chat.messages.at(-1))
+  await appWin.evaluate(() => window.panda.clearKey('custom'))
+  check(!(await h.hook('runtime')).keys.custom && (await h.hook('runtime')).keys.claude, 'removing one key keeps the others')
+  await h.hook('act', { type: 'settings.update', patch: { chat: { provider: 'local' } } })
+
+
+  // ======================================================== games, sound, scrollbar
+  step('3b. Games, sound and scrollbar')
+  const G = (fn, arg) => h.island.evaluate(fn, arg)
+  const gstate = (id) => G((id) => window.__pandaGames.get().sessions[id] ?? null, id)
+  check(await until(() => G(() => !!document.querySelector('.games-btn'))), 'compact island shows a Games button')
+  const pillBox = await h.hook('islandBounds')
+  check(Math.abs(pillBox.x + pillBox.width / 2 - (wa.x + wa.width / 2)) <= 1, 'island with the Games button stays centred', pillBox)
+  await h.island.click('.games-btn')
+  check(await until(async () => (await h.hook('runtime')).islandExpanded), 'Games button opens the island')
+  check(await until(() => G(() => document.querySelector('[role=tab][data-id=games]')?.getAttribute('aria-selected') === 'true')), 'straight to the Games tab')
+  check((await h.island.locator('.game-card').count()) === 3, 'three game cards with Play buttons', await h.island.locator('.game-card h3').allTextContents())
+  const openBox = await h.hook('islandBounds')
+  check(Math.abs(openBox.x + openBox.width / 2 - (wa.x + wa.width / 2)) <= 1 && openBox.y === pillBox.y, 'expands downward from the same top-centre anchor', openBox)
+  check(!(await G(() => !!document.querySelector('.composer-input'))), 'the Games tab has no composer in the way')
+  await h.island.screenshot({ path: join(shots, '08-games.png'), omitBackground: true })
+  // tabs by keyboard; chat is still there
+  await h.island.focus('[role=tab][data-id=games]')
+  await h.island.keyboard.press('ArrowLeft')
+  check(await until(() => G(() => !!document.querySelector('.composer-input'))), 'arrow keys switch back to Chat (composer available)')
+  await h.island.focus('[role=tab][data-id=chat]')
+  await h.island.keyboard.press('ArrowRight')
+  check(await until(() => G(() => !!document.querySelector('#island-tab-games:not([hidden]) .game-card'))), 'and back to Games')
+
+  // Bamboo Bluff, by keyboard: hint on H, pick with 1–3, Enter for the next round
+  await h.island.click('button[aria-label="Play Bamboo Bluff"]')
+  check(await until(() => G(() => !!document.querySelector('.bluff-board'))), 'Bamboo Bluff starts')
+  check((await G(() => window.__pandaSounds.log.map((l) => l.cue))).includes('paper-open'), 'paper-open cue on start')
+  const rounds = (await gstate('bluff')).state.rounds
+  check(rounds.every((r) => r.tiles.length === 3 && r.hints.length === 2), 'three tiles, two hints per round')
+  for (let i = 0; i < 3; i++) {
+    await h.island.focus('.bluff-board')
+    await h.island.keyboard.press('h')
+    await until(() => G(() => document.querySelectorAll('.hint-chip').length === 2))
+    const answer = (await gstate('bluff')).state.rounds[i].answer
+    await h.island.keyboard.press(String(i === 1 ? ((answer + 1) % 3) + 1 : answer + 1)) // miss round 2 on purpose
+    await until(async () => (await gstate('bluff')).state.picked !== null)
+    if (i === 1) check(await until(() => G(() => !!document.querySelector('.bluff-tile.broken .feat.ruled'))), 'a wrong pick shows which hint ruled it out')
+    await h.island.click('.game-actions .btn.primary')
+  }
+  const bluffEnd = (await gstate('bluff')).state
+  check(bluffEnd.done && bluffEnd.score === 2, 'Bamboo Bluff completes with the right score', bluffEnd.score)
+  const cues = await G(() => window.__pandaSounds.log.map((l) => l.cue))
+  check(['tile-flip', 'panda-nod', 'miss'].every((c) => cues.includes(c)), 'tile-flip, panda-nod and miss cues fire on real events', cues)
+  check(await until(() => G(() => document.querySelector('.portrait')?.dataset.mood === 'nod')), 'Panda nods on the win')
+  await h.island.click('text=Play again')
+  check(await until(async () => (await gstate('bluff'))?.state.round === 0 && !(await gstate('bluff')).state.done), 'Play again starts a fresh round')
+  await h.island.click('text=Back to games')
+
+  // Pawprint Pattern: repeat the trail and add one, three exchanges
+  await h.island.click('button[aria-label="Play Pawprint Pattern"]')
+  for (let ex = 0; ex < 3; ex++) {
+    check(await until(async () => (await gstate('paw'))?.state.paw.phase === 'player', 12000), `exchange ${ex + 1}: Panda plays the trail, then it’s your turn`)
+    const trail = (await gstate('paw')).state.paw.trail
+    await h.island.focus('.paw-board')
+    for (const st of trail) await h.island.keyboard.press(String(st + 1))
+    await h.island.keyboard.press(String(((trail.at(-1) + 1) % 4) + 1))
+  }
+  check(await until(async () => (await gstate('paw')).state.paw.phase === 'won', 4000), 'Pawprint Pattern: three exchanges win')
+  check((await G(() => window.__pandaSounds.log.map((l) => l.cue))).some((c) => /^stamp-\d$/.test(c)), 'each stamp plays its own pitch')
+  // and a broken trail shows where it broke
+  await h.island.click('text=Play again')
+  await until(async () => (await gstate('paw'))?.state.paw.phase === 'player', 8000)
+  const t0 = (await gstate('paw')).state.paw.trail
+  await h.island.focus('.paw-board')
+  await h.island.keyboard.press(String(((t0[0] + 1) % 4) + 1))
+  check(await until(() => G(() => !!document.querySelector('.trail-break li.break'))), 'a wrong stamp shows the trail and where it broke')
+  await h.island.click('text=Back to games')
+
+  // Ink Catch: pause on leaving the tab, resume, timer completes in the background
+  await h.island.click('button[aria-label="Play Ink Catch"]')
+  await sleep(600)
+  const before = (await gstate('ink')).clock
+  await h.island.click('[role=tab][data-id=chat]')
+  check(await until(async () => (await gstate('ink')).paused), 'leaving the Games tab pauses the round')
+  const held = (await gstate('ink')).clock
+  await sleep(700)
+  check((await gstate('ink')).clock === held && held >= before, 'the game clock holds while paused')
+  await h.island.click('[role=tab][data-id=games]')
+  check(await until(() => G(() => !!document.querySelector('.paused button'))), 'coming back offers Resume')
+  // Xvfb has no window manager: X focus follows the pointer, so keep it over the panel
+  // (on Windows and macOS the island keeps focus regardless of the pointer).
+  if (hasXdo) {
+    const ib = await h.hook('islandBounds')
+    xdo('mousemove', ib.x + Math.round(ib.width / 2), ib.y + 40)
+  }
+  await h.hook('act', { type: 'timer.start', durationMs: 1500, label: 'tea' })
+  await h.island.keyboard.press('Enter') // Resume has focus
+  check(await until(async () => !(await gstate('ink')).paused), 'Resume by keyboard', { expanded: (await h.hook('runtime')).islandExpanded, active: await G(() => document.activeElement?.outerHTML.slice(0, 120)), s: await gstate('ink').then((x) => x && { paused: x.paused }) })
+  check(await until(async () => (await h.hook('state')).timer?.state === 'done', 5000), 'a timer finishes while a game runs')
+  await sleep(300)
+  const bg = await G(() => ({ board: !!document.querySelector('.ink-board'), tab: document.querySelector('[role=tab][aria-selected=true]')?.dataset.id, focusIn: !!document.activeElement?.closest('.game') }))
+  check(bg.board && bg.tab === 'games' && bg.focusIn, 'the timer notice doesn’t take focus or the board', bg)
+  check(await until(async () => (await h.hook('runtime')).feedback.some((f) => /tea timer done/.test(f.text)) && G(() => /tea timer done/.test(document.querySelector('.panel')?.textContent ?? ''))), 'a compact notification shows the timer finished', await G(() => document.querySelector('.mg-toasts')?.outerHTML.slice(0, 300)))
+  await h.hook('act', { type: 'timer.dismiss' })
+  // collapse pauses too; resume by mouse
+  await h.hook('collapseIsland')
+  await sleep(300)
+  check((await gstate('ink')).paused, 'hiding the island pauses the round')
+  await h.island.click('.games-btn')
+  await until(() => G(() => !!document.querySelector('.paused button')))
+  await h.island.click('.paused button')
+  check(await until(async () => !(await gstate('ink')).paused), 'Resume by mouse')
+  await h.island.click('text=Quit game')
+  check(!(await gstate('ink')), 'Quit game ends the round')
+  // untimed: the same run, each drop waits
+  await h.hook('act', { type: 'settings.update', patch: { games: { untimed: true } } })
+  await h.island.click('button[aria-label="Play Ink Catch"]')
+  for (let i = 0; i < 40; i++) {
+    const st = (await gstate('ink'))?.state.ink
+    if (!st || st.done) break
+    const next = st.drops.find((d) => d.result === 'pending')
+    if (next?.owner === 'player') {
+      await h.island.focus('.ink-board')
+      await h.island.keyboard.press(String(next.lane + 1))
+    }
+    await sleep(next?.owner === 'player' ? 80 : 400)
+  }
+  const inkEnd = (await gstate('ink')).state.ink
+  check(inkEnd.done && inkEnd.missed === 0, 'untimed Ink Catch completes, every drop caught', { caught: inkEnd.caught, missed: inkEnd.missed })
+  check((await G(() => window.__pandaSounds.log.map((l) => l.cue))).includes('ink-catch'), 'ink-catch cue on catches')
+  await h.island.click('text=Quit game')
+  await h.hook('act', { type: 'settings.update', patch: { games: { untimed: false } } })
+  // sounds come from bundled files
+  const probe = await G(() => window.__pandaSounds.probe())
+  check(probe.length >= 11 && probe.every((p) => /^file:.*\.ogg$/.test(p.src) && p.ready >= 1 && p.duration > 0 && p.duration < 3), 'every cue loads from a bundled .ogg', probe.filter((p) => !(/^file:.*\.ogg$/.test(p.src) && p.ready >= 1 && p.duration > 0 && p.duration < 3)).concat([{ n: probe.length }]))
+  // small display: the panel never exceeds the work area
+  await G(() => document.documentElement.style.setProperty('--avail-h', '600px'))
+  const fit = await G(() => document.querySelector('.panel').getBoundingClientRect().height)
+  check(fit <= 552, 'on a 600 px tall work area the board fits (panel scrolls)', fit)
+  await G(() => document.documentElement.style.setProperty('--avail-h', `${screen.availHeight}px`))
+  // mute (start a fresh Bluff: the earlier one is still waiting with Resume)
+  check((await h.island.locator('button[aria-label="Resume Bamboo Bluff"]').count()) === 1, 'a round left earlier is offered back with Resume')
+  await G(() => window.__pandaGames.quit('bluff'))
+  await h.island.click('button[aria-label="Play Bamboo Bluff"]')
+  await h.island.click('button[aria-label="Game sound on"]')
+  check(await until(async () => (await h.hook('state')).settings.games.sound === false), 'the game sound toggle saves')
+  await G(() => (window.__pandaSounds.log.length = 0))
+  await h.island.focus('.bluff-board')
+  await h.island.keyboard.press('1')
+  await sleep(300)
+  check((await G(() => window.__pandaSounds.log)).every((l) => !l.played), 'muted: cues are skipped (visuals still show)')
+  check(await until(() => G(() => document.querySelectorAll('.bluff-tile.flipped').length >= 1)), 'the flip still shows with sound off')
+  await h.island.click('text=Quit game')
+  // no emoji anywhere Panda renders
+  const emoji = /\p{Extended_Pictographic}/u
+  const texts = [await h.island.evaluate(() => document.body.innerText), await appWin.evaluate(() => document.body.innerText)]
+  check(!texts.some((t) => emoji.test(t)), 'no emoji in the island or Settings', texts.map((t) => t.match(/\p{Extended_Pictographic}/gu)))
+
+  // scrollbar style: live, every page, scroll position kept
+  await appWin.click('[role=tab][data-id=appearance]')
+  await appWin.waitForSelector('.scroll-sample')
+  await appWin.evaluate(() => (document.querySelector('.scroll-sample').scrollTop = 40))
+  await appWin.click('[aria-label="Scrollbar style"] button:has-text("Bamboo")')
+  check(await until(() => h.island.evaluate(() => document.documentElement.dataset.scrollbar === 'bamboo')), 'Bamboo applies live to the island')
+  check(await until(() => appWin.evaluate(() => document.documentElement.dataset.scrollbar === 'bamboo')), 'and to Settings')
+  check((await appWin.evaluate(() => document.querySelector('.scroll-sample').scrollTop)) === 40, 'switching keeps the scroll position')
+  const gutter = () => appWin.evaluate(() => { const el = document.querySelector('.scroll-sample'); return el.offsetWidth - el.clientWidth - 4 }) // minus the 2px borders
+  check(await until(async () => (await gutter()) === 8), 'bamboo scrollbar is slim (8 px gutter)', await gutter())
+  await appWin.screenshot({ path: join(shots, '09-appearance-bamboo.png') })
+
   // restart: chat, memory, settings, timer all survive, timer without drift
   await h.hook('act', { type: 'timer.start', durationMs: 10 * 60_000 })
   await h.hook('act', { type: 'chat.send', text: 'hello' })
@@ -530,6 +741,8 @@ try {
   check(after.chat.messages.length === beforeQuit.chat.messages.length, 'chat survives a restart')
   check(after.settings.island.surface === 'charcoal' && after.settings.island.tiles[0].id === 'timer', 'island settings survive a restart')
   check(after.timer?.endsAt === beforeQuit.timer.endsAt && after.timer.state === 'running', 'timer keeps its end time across the restart (no drift)')
+  check(after.settings.games.sound === false, 'game mute survives a restart')
+  check(after.settings.appearance.scrollbar === 'bamboo' && (await h.island.evaluate(() => document.documentElement.dataset.scrollbar)) === 'bamboo', 'scrollbar style survives a restart')
   check(errs1.length === 0, 'no renderer errors in the first session', errs1)
 
   // ======================================================== 4. motion

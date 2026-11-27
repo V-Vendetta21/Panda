@@ -6,9 +6,11 @@
 // components and CSS only, so no element has two animation owners.
 
 import type { CSSProperties, ReactNode, RefObject } from 'react'
-import { formatClock, pillStatus, timerRemaining } from '../../../shared/state.ts'
+import { activeProvider, formatClock, pillStatus, timerRemaining } from '../../../shared/state.ts'
 import type { PersistedState, Runtime, TileId } from '../../../shared/types.ts'
 import { TRANSITIONS } from '../lib/motion.ts'
+import { GamesPanel } from '../games/GamesPanel.tsx'
+import { AnimatedBackground } from '../vendor/motion-primitives/animated-background.tsx'
 import {
   ChatView,
   Composer,
@@ -41,7 +43,14 @@ export interface IslandViewProps {
   onExitComplete?: () => void
   shellRef?: RefObject<HTMLDivElement | null>
   composerRef?: RefObject<HTMLTextAreaElement | null>
+  /** Which tab the expanded island shows. */
+  tab?: IslandTab
+  onTab?: (tab: IslandTab) => void
+  /** The compact Games button: switch to Games and expand. */
+  onOpenGames?: () => void
 }
+
+export type IslandTab = 'chat' | 'games'
 
 const VOICE_LABEL: Record<string, string> = {
   starting: 'Starting mic…',
@@ -97,9 +106,14 @@ function PillContent({ state, runtime, now, ctx, levels, simulateLevels }: Omit<
 export function IslandView(props: IslandViewProps) {
   const { state, runtime, now, expanded, ctx, onToggle, onCollapse, onExitComplete, shellRef, composerRef } = props
   const s = state.settings.island
-  const tiles = s.tiles.filter((t) => t.enabled).map((t) => t.id)
+  const enabled = s.tiles.filter((t) => t.enabled).map((t) => t.id)
+  const hasGames = enabled.includes('games')
+  const tiles = enabled.filter((t) => t !== 'games')
+  // Tabs follow the tile order from Settings: Games before Chat if it was dragged above.
+  const tabs: IslandTab[] = hasGames ? (enabled.indexOf('games') < Math.min(...['chat', 'timer', 'actions'].map((t) => (enabled.includes(t as TileId) ? enabled.indexOf(t as TileId) : 99))) ? ['games', 'chat'] : ['chat', 'games']) : ['chat']
+  const tab: IslandTab = hasGames && props.tab === 'games' ? 'games' : 'chat'
   const style = { '--island-opacity': s.opacity, '--accent': s.accent } as CSSProperties
-  const provider = state.settings.chat.provider === 'claude' && runtime.hasClaudeKey ? 'Claude' : 'Local'
+  const provider = activeProvider(state.settings, runtime)
 
   const tile = (id: TileId) => {
     if (id === 'chat')
@@ -132,12 +146,12 @@ export function IslandView(props: IslandViewProps) {
           <MorphingPopoverTrigger className="pill" onClick={onToggle} aria-label="Open Panda Island">
             <PillContent {...props} />
           </MorphingPopoverTrigger>
-          <MorphingPopoverContent className="panel" initialFocus={composerRef}>
+          <MorphingPopoverContent className="panel" data-tab={tab} initialFocus={tab === 'chat' ? composerRef : undefined} layout={ctx.motion !== 'reduced'}>
             <header className="panel-head">
               <PandaStamp size={22} />
               <span className="panel-title">Panda</span>
-              <span className={`mode-pill ${provider === 'Claude' ? 'remote' : ''}`} title={provider === 'Claude' ? 'Open-ended questions go to Claude' : 'Everything stays on this computer'}>
-                {provider}
+              <span className={`mode-pill ${provider.remote ? 'remote' : ''}`} title={provider.remote ? `Open-ended questions go to ${provider.label}` : 'Everything stays on this computer'}>
+                {provider.label}
               </span>
               <button className="icon-btn" onClick={onCollapse} aria-label="Close (Esc)" title="Close (Esc)">
                 <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
@@ -145,14 +159,46 @@ export function IslandView(props: IslandViewProps) {
                 </svg>
               </button>
             </header>
+            {hasGames && (
+              <div className="island-tabs" role="tablist" aria-label="Island sections" onKeyDown={(e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                e.preventDefault()
+                const next = tabs[(tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]
+                props.onTab?.(next)
+                const list = e.currentTarget
+                requestAnimationFrame(() => list.querySelector<HTMLElement>(`[data-id="${next}"]`)?.focus())
+              }}>
+                <AnimatedBackground value={tab} onValueChange={(id) => props.onTab?.(id as IslandTab)} className="island-tab-bg" transition={ctx.motion === 'reduced' ? { duration: 0 } : TRANSITIONS[ctx.motion]}>
+                  {tabs.map((t) => (
+                    <button key={t} data-id={t} className="island-tab" role="tab" aria-selected={tab === t} tabIndex={tab === t ? 0 : -1} aria-controls={`island-tab-${t}`}>
+                      <Sym name={t === 'games' ? 'games' : 'chat'} size={15} /> {t === 'games' ? 'Games' : 'Chat'}
+                    </button>
+                  ))}
+                </AnimatedBackground>
+              </div>
+            )}
             <VoiceIndicator runtime={runtime} ctx={ctx} levels={props.levels} simulate={props.simulateLevels} />
             <LaunchConfirm runtime={runtime} ctx={ctx} />
-            <RpsGame runtime={runtime} ctx={ctx} />
-            {tiles.map(tile)}
-            <Composer state={state} runtime={runtime} ctx={ctx} inputRef={composerRef} />
+            {tab === 'chat' ? (
+              <div className="tab-body" id="island-tab-chat" role={hasGames ? 'tabpanel' : undefined}>
+                <RpsGame runtime={runtime} ctx={ctx} />
+                {tiles.map(tile)}
+                <Composer state={state} runtime={runtime} ctx={ctx} inputRef={composerRef} />
+              </div>
+            ) : null}
+            {hasGames && (
+              <div className="tab-body" id="island-tab-games" role="tabpanel" hidden={tab !== 'games'}>
+                <GamesPanel settings={state.settings} motion={ctx.motion} active={expanded && tab === 'games' && !ctx.preview} preview={ctx.preview} />
+              </div>
+            )}
             <Toasts runtime={runtime} ctx={ctx} />
           </MorphingPopoverContent>
         </MorphingPopover>
+        {hasGames && !expanded && (
+          <button className="pill games-btn" onClick={props.onOpenGames} aria-label="Open games" title="Games">
+            <Sym name="games" size={18} />
+          </button>
+        )}
       </div>
     </div>
   )

@@ -15,6 +15,11 @@ export function useSnapshot(): Snapshot | null {
       off()
     }
   }, [])
+  // Shared page-level appearance: the scrollbar style (CSS-only switch).
+  const scrollbar = snap?.state.settings.appearance.scrollbar
+  useEffect(() => {
+    if (scrollbar) document.documentElement.dataset.scrollbar = scrollbar
+  }, [scrollbar])
   return snap
 }
 

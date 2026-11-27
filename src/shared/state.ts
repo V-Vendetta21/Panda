@@ -7,6 +7,7 @@ import {
   DEFAULT_SHORTCUT,
   DEFAULT_TALK_SHORTCUT,
   LIMITS,
+  PROVIDER_LABEL,
   type AppShortcut,
   type BuddyPlacement,
   type ChatMessage,
@@ -457,6 +458,13 @@ export type PillStatus =
  * routine feedback. Lower-priority status reappears once a voice session ends,
  * because it is derived from state rather than replaced.
  */
+/** Which chat provider answers open-ended questions right now (Local when no key is saved). */
+export function activeProvider(settings: Pick<Settings, 'chat'>, runtime: Pick<Runtime, 'keys'>): { label: string; remote: boolean } {
+  const p = settings.chat.provider
+  const remote = p !== 'local' && !!runtime.keys?.[p]
+  return { label: remote ? PROVIDER_LABEL[p] : PROVIDER_LABEL.local, remote }
+}
+
 export function pillStatus(runtime: Pick<Runtime, 'voice' | 'feedback'>, timer: Timer | null): PillStatus {
   if (runtime.voice.phase !== 'idle') return { kind: 'voice', phase: runtime.voice.phase }
   const err = [...runtime.feedback].reverse().find((f) => f.kind === 'error')

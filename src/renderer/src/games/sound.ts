@@ -86,6 +86,11 @@ class SoundBoard {
     void a.play().catch(() => {})
   }
 
+  /** For tests: where each cue loads from and whether the file decoded. */
+  probe(): { cue: Cue; src: string; ready: number; duration: number }[] {
+    return [...this.pools.entries()].map(([cue, p]) => ({ cue, src: p[0].currentSrc || p[0].src, ready: p[0].readyState, duration: p[0].duration }))
+  }
+
   stopAll(): void {
     for (const p of this.pools.values()) for (const a of p) a.pause()
   }

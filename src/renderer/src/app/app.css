@@ -363,3 +363,25 @@ input[type='color'] {
   color: var(--bamboo-dark);
   font-weight: 650;
 }
+
+.scroll-sample {
+  max-height: 96px;
+  overflow: auto;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.scroll-sample p {
+  margin: 6px 0;
+}
+.seg button .key-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--bamboo);
+  vertical-align: middle;
+}

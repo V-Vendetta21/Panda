@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { IslandView } from './IslandView.tsx'
+import { IslandView, type IslandTab } from './IslandView.tsx'
+import { games } from '../games/session.ts'
+import { sounds } from '../games/sound.ts'
 import { useLevels } from '../companion/parts.tsx'
 import { reportSize, useHitArea } from '../lib/hit.ts'
 import { useMotion } from '../lib/motion.ts'
 import { api, useNow, useSnapshot } from '../lib/use-panda.ts'
 import '../styles/tokens.css'
+import '../styles/scrollbar.css'
 import '../companion/companion.css'
 import './island.css'
 
@@ -16,6 +19,7 @@ function Island() {
   const expanded = !!snap?.runtime.islandExpanded
   // Keep the window big until the panel has finished morphing back into the pill.
   const [morphing, setMorphing] = useState(false)
+  const [tab, setTab] = useState<IslandTab>('chat')
   const motion = useMotion(snap?.state.settings.motion)
   const timer = snap?.state.timer
   const now = useNow(!!timer && timer.state === 'running', 250)
@@ -26,13 +30,40 @@ function Island() {
     if (expanded) setMorphing(true)
   }, [expanded])
 
+  // Collapsing or hiding the island pauses any round right away (the panel's exit
+  // animation keeps its old props for a moment, so this lives here, not in the panel).
+  useEffect(() => {
+    const pause = () => {
+      games.pauseAll()
+      sounds.stopAll()
+    }
+    if (!expanded) pause()
+    const onVis = () => document.hidden && pause()
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [expanded])
+
   // Report the rendered footprint so the native window hugs it.
   useEffect(() => {
     if (morphing && !expanded) return
     return reportSize(shellRef.current, (s) => api.islandResize(s), 14)
   }, [snap === null, expanded, morphing])
 
-  useEffect(() => api.onFocusComposer(() => requestAnimationFrame(() => composerRef.current?.focus())), [])
+  useEffect(
+    () =>
+      api.onFocusComposer(() => {
+        setTab('chat')
+        requestAnimationFrame(() => requestAnimationFrame(() => composerRef.current?.focus()))
+      }),
+    []
+  )
+  // The panel's height limit follows the work area, so boards fit small displays.
+  useEffect(() => {
+    const set = () => document.documentElement.style.setProperty('--avail-h', `${window.screen.availHeight}px`)
+    set()
+    window.addEventListener('resize', set)
+    return () => window.removeEventListener('resize', set)
+  }, [])
 
   // Esc closes the panel unless something inside handled it (a recording, a menu…).
   useEffect(() => {
@@ -81,6 +112,12 @@ function Island() {
       onExitComplete={() => setMorphing(false)}
       shellRef={shellRef}
       composerRef={composerRef}
+      tab={tab}
+      onTab={setTab}
+      onOpenGames={() => {
+        setTab('games')
+        api.island('games')
+      }}
     />
   )
 }

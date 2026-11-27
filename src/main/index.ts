@@ -333,6 +333,7 @@ function registerIpc(): void {
   ipcMain.on(IPC.island, (e, cmd: unknown) => {
     if (!senderIs(e, 'island', 'bubble', 'app')) return
     if (cmd === 'expand') island.expand()
+    else if (cmd === 'games') island.expand(false) // the Games button: no caret in the composer
     else if (cmd === 'collapse') island.collapse()
     else if (cmd === 'toggle') island.toggle()
   })

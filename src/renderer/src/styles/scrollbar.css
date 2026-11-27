@@ -1,0 +1,76 @@
+/* One shared scrollbar rule for every Panda page (island, bubble, Settings, Notebook).
+   The style comes from <html data-scrollbar>, set from Settings → Appearance; switching is
+   pure CSS, so scroll position, focus, drafts and game state are untouched.
+   Scrollbars only appear where content overflows (overflow: auto everywhere).
+   High contrast and forced colors always get the system scrollbar. */
+
+.panel,
+.island-chat,
+.content,
+.chat-relay,
+.bubble-body,
+.scroll-sample {
+  scrollbar-gutter: stable;
+}
+
+@media (forced-colors: none) and (not (prefers-contrast: more)) {
+  /* Paper (default): soft cream thumb that sits in the paper. */
+  html[data-scrollbar='paper']::-webkit-scrollbar,
+  html[data-scrollbar='paper'] ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  html[data-scrollbar='paper']::-webkit-scrollbar-thumb,
+  html[data-scrollbar='paper'] ::-webkit-scrollbar-thumb {
+    background: var(--paper-3);
+    border: 3px solid var(--paper);
+    border-radius: 10px;
+  }
+  html[data-scrollbar='paper'] ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* Bamboo: slim charcoal track, rounded bamboo-green thumb with one node mark. */
+  html[data-scrollbar='bamboo']::-webkit-scrollbar,
+  html[data-scrollbar='bamboo'] ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  html[data-scrollbar='bamboo']::-webkit-scrollbar-track,
+  html[data-scrollbar='bamboo'] ::-webkit-scrollbar-track {
+    background: color-mix(in srgb, #2a2c3b 16%, transparent);
+    border-radius: 8px;
+  }
+  html[data-scrollbar='bamboo'] [data-surface='charcoal'] ::-webkit-scrollbar-track {
+    background: color-mix(in srgb, #f4ede6 14%, transparent);
+  }
+  html[data-scrollbar='bamboo']::-webkit-scrollbar-thumb,
+  html[data-scrollbar='bamboo'] ::-webkit-scrollbar-thumb {
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, #2a2c3b 45%, transparent);
+    background:
+      linear-gradient(to bottom, transparent calc(50% - 1px), rgba(30, 40, 24, 0.45) calc(50% - 1px), rgba(30, 40, 24, 0.45) calc(50% + 1px), transparent calc(50% + 1px)),
+      #6f9159;
+  }
+  html[data-scrollbar='bamboo'] ::-webkit-scrollbar-thumb:horizontal {
+    background:
+      linear-gradient(to right, transparent calc(50% - 1px), rgba(30, 40, 24, 0.45) calc(50% - 1px), rgba(30, 40, 24, 0.45) calc(50% + 1px), transparent calc(50% + 1px)),
+      #6f9159;
+  }
+  html[data-scrollbar='bamboo']::-webkit-scrollbar-thumb:hover,
+  html[data-scrollbar='bamboo'] ::-webkit-scrollbar-thumb:hover,
+  html[data-scrollbar='bamboo'] ::-webkit-scrollbar-thumb:active {
+    border-color: #2a2c3b;
+    background:
+      linear-gradient(to bottom, transparent calc(50% - 1px), rgba(20, 28, 16, 0.6) calc(50% - 1px), rgba(20, 28, 16, 0.6) calc(50% + 1px), transparent calc(50% + 1px)),
+      #445e38;
+  }
+  html[data-scrollbar='bamboo'] [data-surface='charcoal'] ::-webkit-scrollbar-thumb:hover,
+  html[data-scrollbar='bamboo'] [data-surface='charcoal'] ::-webkit-scrollbar-thumb:active {
+    border-color: #f4ede6;
+  }
+  html[data-scrollbar] ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  /* 'system' sets nothing: the platform scrollbar. */
+}

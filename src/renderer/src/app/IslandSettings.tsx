@@ -12,7 +12,7 @@ import { REVEAL_EASING, REVEAL_MS, revealCircle } from '../vendor/layerwake/shar
 import { DragReorderList } from '../vendor/layerwake/drag-reorder-list.tsx'
 import { ShortcutField } from './ShortcutField.tsx'
 
-const TILE_LABEL: Record<TileId, string> = { chat: 'Chat', timer: 'Timer', actions: 'Quick actions' }
+const TILE_LABEL: Record<TileId, string> = { chat: 'Chat', timer: 'Timer', actions: 'Quick actions', games: 'Games' }
 const ACCENTS = ['#557446', '#2f6f73', '#8a5a12', '#7d4a8c', '#9c3b2c', '#2a2c3b']
 type Sample = 'idle' | 'listening' | 'timer'
 

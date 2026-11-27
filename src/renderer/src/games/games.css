@@ -397,8 +397,8 @@
 }
 .stamp kbd {
   position: absolute;
-  top: 3px;
-  right: 5px;
+  top: 9px;
+  right: 15%;
   font: 700 10px var(--font);
   color: var(--ink-3);
 }
@@ -493,7 +493,10 @@
 }
 .zone-label {
   position: absolute;
-  right: 8px;
+  right: 10px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--paper);
   font-size: 10px;
   font-weight: 800;
   color: var(--ink-2);

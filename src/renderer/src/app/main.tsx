@@ -6,8 +6,10 @@ import { api, useSnapshot } from '../lib/use-panda.ts'
 import { NotebookView } from '../notebook/NotebookView.tsx'
 import { AnimatedBackground } from '../vendor/motion-primitives/animated-background.tsx'
 import { IslandSettings } from './IslandSettings.tsx'
+import { AppearanceSettings, GamesSettings } from './more-sections.tsx'
 import { AppsSettings, CharacterSettings, GeneralSettings, MemorySettings, VoiceChatSettings } from './sections.tsx'
 import '../styles/tokens.css'
+import '../styles/scrollbar.css'
 import '../companion/companion.css'
 import './app.css'
 
@@ -15,6 +17,8 @@ const SECTIONS = [
   ['island', 'Island'],
   ['character', 'Panda'],
   ['voice', 'Voice & chat'],
+  ['games', 'Games & sound'],
+  ['appearance', 'Appearance'],
   ['memory', 'Memory'],
   ['apps', 'Quick actions'],
   ['general', 'General'],
@@ -58,6 +62,8 @@ function App() {
           {section === 'island' && <IslandSettings snap={snap} />}
           {section === 'character' && <CharacterSettings snap={snap} />}
           {section === 'voice' && <VoiceChatSettings snap={snap} />}
+          {section === 'games' && <GamesSettings snap={snap} />}
+          {section === 'appearance' && <AppearanceSettings snap={snap} />}
           {section === 'memory' && <MemorySettings snap={snap} />}
           {section === 'apps' && <AppsSettings snap={snap} />}
           {section === 'general' && <GeneralSettings snap={snap} />}

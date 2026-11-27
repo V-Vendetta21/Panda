@@ -1,3 +1,4 @@
+import { activeProvider } from '../../../shared/state.ts'
 import { useEffect, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -15,6 +16,7 @@ import { reportSize, useHitArea } from '../lib/hit.ts'
 import { useMotion } from '../lib/motion.ts'
 import { api, useNow, useSnapshot } from '../lib/use-panda.ts'
 import '../styles/tokens.css'
+import '../styles/scrollbar.css'
 import '../companion/companion.css'
 import './bubble.css'
 
@@ -45,14 +47,14 @@ function Bubble() {
   const ctx = useMemo(() => ({ surface: 'bubble' as const, preview: false, motion, act: (a: Parameters<typeof api.act>[0]) => void api.act(a) }), [motion])
   if (!snap) return null
   const { state, runtime } = snap
-  const provider = state.settings.chat.provider === 'claude' && runtime.hasClaudeKey ? 'Claude' : 'Local'
+  const provider = activeProvider(state.settings, runtime)
   return (
     <div className="bubble-root" data-motion={motion}>
       <div className="bubble" ref={card} data-hit>
         <header className="bubble-head">
           <PandaStamp size={22} />
           <strong>Panda</strong>
-          <span className={`mode-pill ${provider === 'Claude' ? 'remote' : ''}`}>{provider}</span>
+          <span className={`mode-pill ${provider.remote ? 'remote' : ''}`}>{provider.label}</span>
           <button className="icon-btn" onClick={() => api.openApp('notebook')} title="Notebook" aria-label="Open the notebook">
             <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M5 3h9a2 2 0 0 1 2 2v12H6a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1Zm2 4h6M7 10h6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
           </button>

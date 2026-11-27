@@ -18,7 +18,75 @@ body,
   color: var(--ink);
 }
 .island-shell {
-  display: inline-block;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.games-btn {
+  min-width: 0;
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+[data-size='comfortable'] .games-btn {
+  width: 42px;
+  padding: 0;
+}
+.island-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.island-tabs .mp-ab-item {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+.island-tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.island-tab .mp-ab-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.island-tab:focus-visible {
+  outline: 2px solid var(--accent, var(--ink));
+  outline-offset: 2px;
+}
+.island-tab-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+.tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.tab-body[hidden] {
+  display: none;
 }
 /* Pill and panel share one grid cell: the footprint is always the larger of the two,
    so the native window can hug it without clipping the morph. */
@@ -96,7 +164,7 @@ body,
 
 .panel {
   width: 400px;
-  max-height: 560px;
+  max-height: min(560px, calc(var(--avail-h, 640px) - 48px));
   overflow: auto;
   padding: 10px 12px 12px;
   border-radius: 20px;

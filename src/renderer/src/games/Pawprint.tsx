@@ -75,8 +75,8 @@ export function Pawprint({ settings, motion, active }: GameProps) {
     sounds.play(STAMP_CUE[st])
     const lit = { stamp: st, until: session.clock + 350, by: 'you' as const }
     if (r.event === 'wrong') sounds.play('miss')
-    if (r.event === 'added') setTimeout(() => sounds.play('panda-nod', 0.8), 200)
-    if (r.event === 'won') setTimeout(() => sounds.play('clear'), 250)
+    if (r.event === 'added') sounds.play('panda-nod', 0.8)
+    if (r.event === 'won') sounds.play('clear')
     games.update<Paw>('paw', (s) => ({
       ...s,
       state: {

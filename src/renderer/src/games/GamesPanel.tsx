@@ -25,13 +25,20 @@ export function GamesPanel({ settings, motion, active, preview = false }: { sett
   useEffect(() => sounds.warm(), [])
   // Leaving the Games tab, collapsing or hiding the island: pause and silence.
   useEffect(() => {
-    if (!active) {
+    const stop = () => {
       games.pauseAll()
       sounds.stopAll()
     }
+    if (!active) stop()
+    return active ? stop : undefined // also when the panel unmounts (island collapsed)
   }, [active])
 
   const game = store.active
+  const paused = !!(game && store.sessions[game]?.paused)
+  // Back on the tab with a paused round: Resume gets the focus (Enter resumes).
+  useEffect(() => {
+    if (active && paused) requestAnimationFrame(() => document.querySelector<HTMLElement>('.game .paused button')?.focus())
+  }, [active, paused])
   if (game && !preview) {
     const props = { settings, motion, active }
     return game === 'bluff' ? <BambooBluff {...props} /> : game === 'paw' ? <Pawprint {...props} /> : <InkCatch {...props} />

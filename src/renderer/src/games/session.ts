@@ -69,3 +69,6 @@ export function useGames(): Store {
 export function useSession<T>(game: GameId): Session<T> | undefined {
   return useGames().sessions[game] as Session<T> | undefined
 }
+
+// For the end-to-end tests: read a round's state (never used by the app itself).
+;(window as unknown as { __pandaGames?: typeof games }).__pandaGames = games

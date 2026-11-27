@@ -2,7 +2,7 @@
 
 A desktop companion for Windows. Your Stickified panda lives on the desktop and perches on real
 app windows; **Panda Island** sits at the top centre of the screen with chat, push-to-talk, the
-timer and shortcuts. Both are the same Panda: one conversation, one draft, one timer, one set of
+timer, shortcuts and three small games. Both are the same Panda: one conversation, one draft, one timer, one set of
 actions.
 
 ![Panda perched on a window edge, and its speech bubble](docs/images/perched-and-bubble.png)
@@ -17,6 +17,7 @@ actions.
 3. The island shows *Listening* (with real microphone levels), then *Timer set for 20 minutes*,
    then folds itself into a small **19:59** countdown pill.
 4. Later, click Panda. The bubble beside it has the same conversation and the running timer.
+5. Click the Games button beside the island pill and play a round of Bamboo Bluff.
 
 Other things to say or type: "remember that the demo is on Friday", "what do you remember",
 "note: check the retry logic", "open VS Code" (after adding it in Settings → Quick actions),
@@ -133,6 +134,57 @@ Settings, in a notification and in the tray menu; the tray always works.
   Motion offers Match system, Full, Subtle and Reduced. There's also **Reset island to defaults**.
   Everything applies live and persists.
 
+### Games and sound
+
+The open island has **Chat** and **Games** tabs. A Games button beside the pill opens straight
+to them. Games is a tile under Settings → Island → Contents: it's on by default, and you can move
+it or turn it off. Each round lasts 20 to 60 seconds, and every game works with the mouse or keys.
+
+![Bamboo Bluff in the island: two hints, a wrong pick crossed out, the bamboo revealed](docs/images/bamboo-bluff.png)
+
+- **Bamboo Bluff:** three paper tiles hide one bamboo shoot. Panda gives two hints. The first
+  leaves at least two tiles possible; both together point to one tile. Every round is generated and
+  checked for that. A wrong pick shows which hint ruled the tile out. Three rounds. Keys: 1–3 to
+  pick, H for the second hint.
+- **Pawprint Pattern** (cooperative memory): Panda taps stamps, you repeat the trail and add one,
+  then Panda replays the trail and adds one. Three exchanges win. Each stamp has a shape, a
+  label, a key (1–4) and its own pitch. A break shows the trail and where it broke, with *Replay
+  the trail*. There's a *Slower playback* option.
+- **Ink Catch** (cooperative timing): brush drops are yours and paw drops are Panda's. Catch yours
+  in the catch zone with a click or 1–3; Panda catches its own. It starts with a practice drop.
+  *Untimed* (and Reduced motion) lets each drop wait for you, with the same lanes and scoring.
+
+A small animated Panda portrait reacts: half-lidded watching, a side-eye on a miss, a nod on a win,
+and a smirk when it's ahead. Leaving the Games tab, collapsing or hiding the island **pauses** the
+round; coming back offers **Resume**. Every game has Back to games, Restart and Quit game. Chat,
+push-to-talk and timers keep working. A timer that finishes mid-game shows a compact toast and
+doesn't take focus or the board. Game state lives outside the animation layer, so motion settings
+never change gameplay.
+
+**Sound.** Eight cues were generated once with ElevenLabs (sound effects v3), one candidate each,
+with **8 generations and 0 retries**. They were trimmed, faded, peak-balanced and bundled as Ogg
+files in `src/renderer/src/assets/sounds/`; the masters are in `assets/sounds/raw/` and
+`scripts/process_sounds.py` rebuilds them. The cues are paper-open, bamboo-tap, tile-flip,
+stamp (four pitch variants made locally), ink-catch, miss, clear and panda-nod. The
+generated panda-nod had a single tick, so the second tick was mixed in locally rather than spending
+a retry. Sounds play only from the bundled files, on real game events, never on hover, and never
+stacked more than three at once. They follow game sound on/off (*Games & sound* settings or the
+speaker button in a game), volume and quiet mode, and stop when the island hides. Every sound
+has a visual counterpart.
+
+**Symbols.** Emoji were replaced by Panda's own marker-style SVG symbols
+(`src/renderer/src/symbols/Symbol.tsx`), each with a text label or accessible name. The emoji
+sweep is in the E2E run.
+
+### Appearance
+
+Settings → **Appearance** → *Scrollbar style*: **Paper** (default), **System** or **Bamboo** (a
+slim charcoal track and a rounded bamboo-green thumb with one node mark, which gets stronger on
+hover or drag). One shared stylesheet (`styles/scrollbar.css`) applies it to the island, bubble,
+Settings and Notebook, only where content overflows. The gutter is reserved so nothing shifts.
+Changing style is CSS-only, so scroll position, focus, drafts and game state stay put. High contrast
+and forced colors always get the system scrollbar, and the style is static, with no motion.
+
 ### Chat, voice, memory, actions
 
 - **One session.** The bubble and the island show the same messages, the same in-flight request
@@ -147,11 +199,16 @@ Settings, in a notification and in the tray menu; the tray always works.
   laptop. Audio never leaves the machine and no account is needed. Spoken replies use Windows' own
   voices; mute and Stop are one click. If the microphone or model isn't available, the text flow
   keeps working and the island says why.
-- **Chat modes.** **Local** (default) handles commands and small talk with no network at all.
-  **Local + Claude** sends other questions to Anthropic's API (`claude-opus-5-5`, streaming,
-  cancellable, retryable, with a connection test). It sends only this conversation, plus your
-  memory if you tick *share memory*. The key is stored with Windows DPAPI (Electron
-  `safeStorage`), never in a renderer.
+- **Chat providers.** **Local only** (default) handles commands and small talk with no network
+  at all. For other questions you can pick **Claude** (Anthropic's SDK, `claude-opus-5-5` by
+  default), **OpenAI**, **Groq**, or **Custom**: any OpenAI-compatible server, such as
+  OpenRouter, Together, Mistral, LM Studio or Ollama, at a base URL you enter (HTTPS, or
+  `http://localhost`). Each provider has its own API key, model field (filled from the server's
+  model list after *Test connection*) and connection test. Switching providers never deletes a
+  key. Replies stream and can be cancelled or retried. Panda sends only this conversation, plus your
+  memory if you tick *share memory*. Keys are stored with Windows DPAPI (Electron
+  `safeStorage`) and never reach a renderer. If the chosen provider has no key, Panda stays local.
+  The island and bubble show which provider is answering.
 - **Memory** saves only when you ask ("remember that …"). It refuses passwords and card numbers.
   You can view, edit and forget entries in Settings → Memory. Chat history is cleared separately.
 - **App shortcuts** come from a list you configure, and launch only after you confirm.
@@ -181,9 +238,9 @@ and easing tokens are shared (`lib/motion.ts`, `--pd-*` CSS variables).
 | Layerwake | ToastStack | Island panel and bubble: saved memories, timer done, recoverable errors with Retry |
 | Layerwake | DragReorderList | Settings → Island → Contents (tile order, with keyboard buttons) |
 | Layerwake | circle-reveal (`revealCircle`) | Settings → Island preview, cream/charcoal switch (instant in Reduced) |
-| Motion Primitives | MorphingPopover | The island shell: pill ↔ panel morph around the top-centre anchor; dismissal and focus adapted to a native overlay |
-| Motion Primitives | AnimatedBackground | Settings tab list (keyboard selection is independent of the animation) |
-| Motion Primitives | AnimatedGroup | Staged entrance of the island's quick-action tiles |
+| Motion Primitives | MorphingPopover | The island shell: pill ↔ panel morph around the top-centre anchor (also the layout morph when entering and leaving Games); dismissal and focus adapted to a native overlay |
+| Motion Primitives | AnimatedBackground | Settings tab list and the island's Chat/Games tab highlight (keyboard selection is independent of the animation) |
+| Motion Primitives | AnimatedGroup | Staged entrance of the island's quick-action tiles and the game cards |
 | Motion Primitives | SlidingNumber | Countdown digits in the island and bubble; static text in Reduced |
 
 Reduced motion keeps every state and control, with no movement. Continuous effects stop when their
@@ -193,11 +250,11 @@ surface is hidden.
 
 Run in a Linux container (Xvfb), not on Windows:
 
-- `npm run check`: typecheck, **57 unit tests** (migration and its repeatability, settings
+- `npm run check`: typecheck, **64 unit tests** (game rules: Bluff uniqueness over 500 seeds, Pawprint turns, Ink Catch pacing and untimed equivalence; migration and its repeatability, settings
   validation, intents including Whisper-style phrasings, timers without drift, memory, island
   status priority, ledge and landing geometry, multi-monitor perches, IPC validation), production
   build.
-- `npm run test:e2e`: **103 checks on the real app**, covering all four of the brief's steps. Real
+- `npm run test:e2e`: **167 checks on the real app**, covering all four of the brief's steps. Real
   xterm windows serve as perches, and xdotool provides real drags and hotkeys. A spoken WAV goes
   through Chromium's fake microphone, so recording, levels and on-device Whisper are exercised
   for real. A local stand-in plays Claude to test streaming, service errors, retry and cancel.
@@ -213,6 +270,14 @@ Run in a Linux container (Xvfb), not on Windows:
   - Memory editing works, and chat, memory, settings and the timer's end time survive a restart.
   - v1 data migrates into the Notebook, and repeating the migration changes nothing.
   - Both libraries are mounted where listed above, and Reduced motion stops all animation.
+  - All three games launch from the compact button and the tab, and complete and replay. Pause on
+    tab change and on collapse, then resume, by mouse and keyboard. A timer finishes mid-game
+    without taking the board. On a 600 px work area the board fits. Every cue loads from a bundled
+    .ogg, and muting persists across a restart. There's no emoji in the island or Settings.
+  - A custom OpenAI-compatible stand-in streams a reply with that provider's own key and model.
+    Keys are kept per provider, and Panda stays local without a key.
+  - The scrollbar style applies live to every page, keeps the scroll position and survives a
+    restart.
 - The packaged app (`electron-builder --dir`) was launched. It loaded koffi from the unpacked asar
   and the model from resources, and transcribed the spoken timer request.
 - All 16 Win32 function prototypes were checked with koffi's parser. They have **not** been run on
@@ -230,10 +295,13 @@ Run in a Linux container (Xvfb), not on Windows:
    swallows the key-up, a tap-to-toggle fallback still works.
 5. **Full-screen detection** (`SHQueryUserNotificationState`), Windows TTS voices, the microphone
    privacy prompt, DPAPI key storage, toast notifications, start at login, and the installer.
+6. **Game audio on Windows output devices** (volume balance, no clicks), the Bamboo scrollbar
+   with Windows high-contrast themes (it should fall back to the system bar), and real OpenAI and
+   Groq keys (only a local stand-in was used here).
 
 ### Windows smoke test (about 10 minutes)
 
-1. Install `Panda-Setup-0.2.0.exe`. Panda sits bottom-right; a small *Panda* pill sits top-centre.
+1. Install `Panda-Setup-0.3.0.exe`. Panda sits bottom-right; a small *Panda* pill sits top-centre.
 2. Open Notepad or VS Code, not maximized. Drag Panda onto its top edge; it sits with its legs
    over the side. Move and resize the window: Panda follows. Minimize it: Panda drops to the
    taskbar.
@@ -250,6 +318,13 @@ Run in a Linux container (Xvfb), not on Windows:
    kept, including the timer.
 8. Tray → Hide buddy / Show buddy; Click-through on and off.
 9. If you used the earlier Panda: Settings → Notebook shows your projects and next steps.
+10. Click the Games button beside the pill. Play each game once with the mouse and once with
+    keys. Set a 1-minute timer first: when it finishes mid-game, the board stays put. Click
+    into another app: the round pauses, and the island offers Resume.
+11. Settings → Games & sound: change the volume, mute, and confirm. Settings → Appearance → Bamboo:
+    scroll the island chat and Settings. Turn on a Windows contrast theme: scrollbars go native.
+12. Settings → Voice & chat: pick OpenAI or Groq, paste a key, Test connection, choose a model
+    from the list, and ask Panda a question.
 
 ## References
 

@@ -21,7 +21,7 @@ const csp: Plugin = {
       "font-src 'self'",
       voice ? "connect-src 'self' panda-asset:" : "connect-src 'none'",
       voice ? "worker-src 'self' blob:" : "worker-src 'none'",
-      voice ? "media-src 'self' blob:" : "media-src 'none'",
+      voice ? "media-src 'self' blob:" : "media-src 'self' data:",
       "base-uri 'none'",
       "form-action 'none'"
     ].join('; ')
