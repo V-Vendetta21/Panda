@@ -1,0 +1,104 @@
+.mg-accordion {
+  border: 1px solid var(--mg-line, #303030);
+  border-radius: 12px;
+  background: #121212;
+  color: var(--mg-text, #ffffff);
+}
+
+.mg-accordion__item + .mg-accordion__item {
+  border-top: 1px solid var(--mg-line, #303030);
+}
+
+.mg-accordion__heading {
+  margin: 0;
+  font-size: inherit;
+}
+
+.mg-accordion__button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mg-accordion__button:focus-visible {
+  outline: 2px solid var(--mg-accent-text, #dce9f7);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+/* A plus that turns into a minus. */
+.mg-accordion__mark {
+  position: relative;
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.mg-accordion__mark::before,
+.mg-accordion__mark::after {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  width: 12px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--mg-accent, #eaf2fb);
+  content: '';
+  transition: transform 380ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.mg-accordion__mark::after {
+  transform: rotate(90deg);
+}
+
+.mg-accordion__item[data-open='true'] .mg-accordion__mark::after {
+  transform: rotate(0deg);
+}
+
+.mg-accordion__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  /* The overshoot in this curve is what gives the spring feel. */
+  transition: grid-template-rows 460ms cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+
+.mg-accordion__item[data-open='true'] .mg-accordion__panel {
+  grid-template-rows: 1fr;
+}
+
+.mg-accordion__clip {
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s 460ms;
+}
+
+.mg-accordion__item[data-open='true'] .mg-accordion__clip {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.mg-accordion__body {
+  padding: 0 16px 16px;
+  color: #b8b8b8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-accordion__panel,
+  .mg-accordion__clip,
+  .mg-accordion__mark::before,
+  .mg-accordion__mark::after {
+    transition: none;
+  }
+}

@@ -56,7 +56,7 @@ sig=$(grep -E '^Signature=' "$OUT/codesign-info.txt" | cut -d= -f2-)
 echo "   signed by: ${auth:-${sig:-none}}"
 codesign -d --entitlements - --xml "$APP" 2>/dev/null >"$OUT/entitlements.xml"
 grep -q 'com.apple.security.device.audio-input' "$OUT/entitlements.xml" && ok "microphone entitlement (push-to-talk under the hardened runtime)" || bad "no audio-input entitlement"
-grep -q 'flags=0x10000(runtime)' "$OUT/codesign-info.txt" && ok "hardened runtime on" || note "hardened runtime off"
+grep -qE '^CodeDirectory.*flags=.*runtime' "$OUT/codesign-info.txt" && ok "hardened runtime on" || note "hardened runtime off ($(grep -E '^CodeDirectory' "$OUT/codesign-info.txt" | grep -oE 'flags=[^ ]+'))"
 
 echo "== fuses"
 npx --yes @electron/fuses read --app "$APP" >"$OUT/fuses.txt" 2>&1

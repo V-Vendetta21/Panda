@@ -1,0 +1,27 @@
+{
+  "name": "panda-site",
+  "private": true,
+  "type": "module",
+  "description": "Panda's download website (static, Vite + React).",
+  "scripts": {
+    "dev": "vite",
+    "sync-release": "node ../scripts/release-manifest.mjs --latest --out src/data/release-manifest.json",
+    "build": "(npm run sync-release || echo 'Release lookup failed: building with the committed manifest') && tsc --noEmit && vite build",
+    "build:offline": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lenis": "1.3.27",
+    "motion": "^14.13.0",
+    "react": "^19.2.9",
+    "react-dom": "^19.2.9"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
+  }
+}

@@ -70,7 +70,8 @@ shot 01-started
 xwininfo -root -tree >"$OUT/windows.txt" 2>&1
 
 ISLAND=$(find_island)
-BUDDY=$(find_buddy)
+BUDDY=""
+for _ in $(seq 1 30); do BUDDY=$(find_buddy); [ -n "$BUDDY" ] && break; sleep 0.5; done
 [ -n "$ISLAND" ] && ok "Island window exists" || bad "no Island window"
 [ -n "$BUDDY" ] && ok "character window exists" || bad "no character window"
 

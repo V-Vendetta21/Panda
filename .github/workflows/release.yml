@@ -56,9 +56,13 @@ jobs:
         with: { name: linux-packages, path: pkg }
       - name: Desktop tools for the check (Xvfb, a window manager, a system tray)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox stalonetray dbus-x11 xdotool imagemagick x11-utils
+      - name: Ubuntu's desktop default (unprivileged user namespaces restricted by AppArmor)
+        run: |
+          echo "runner default: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          unshare --user true && echo "user namespaces: allowed" || echo "user namespaces: blocked for unconfined apps"
       - name: Install like a user (apt install ./file.deb)
         run: |
-          echo "apparmor_restrict_unprivileged_userns=$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo n/a)"
           sudo apt-get install -y ./pkg/Panda-*-linux-amd64.deb
           ls -l /etc/apparmor.d/panda /usr/share/applications/panda.desktop
       - name: Launch, Island, typed timer, tray, quit
@@ -94,6 +98,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: linux-packages, path: pkg }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2t64 xvfb openbox stalonetray dbus-x11 xdotool imagemagick x11-utils
+      - name: Ubuntu's desktop default (unprivileged user namespaces restricted by AppArmor)
+        run: |
+          echo "runner default: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
       - run: |
           mkdir -p ~/Downloads && cp pkg/Panda-*-linux-x86_64.AppImage ~/Downloads/ && chmod +x ~/Downloads/Panda-*.AppImage
           bash scripts/linux-desktop-check.sh "$(ls ~/Downloads/Panda-*.AppImage)" linux-appimage-2404-check

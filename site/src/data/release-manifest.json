@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "name": "Panda",
+  "version": "0.3.2",
+  "tag": "v0.3.2",
+  "publishedAt": null,
+  "releaseUrl": "https://github.com/V-Vendetta21/Panda/releases",
+  "notesUrl": "https://github.com/V-Vendetta21/Panda/releases",
+  "checksumsUrl": null,
+  "sourceUrl": "https://github.com/V-Vendetta21/Panda",
+  "issuesUrl": "https://github.com/V-Vendetta21/Panda/issues",
+  "platforms": {
+    "windows": { "status": "pending", "note": "Waiting for the first verified release.", "builds": [] },
+    "mac": { "status": "pending", "note": "Waiting for the first verified release.", "builds": [] },
+    "linux": { "status": "pending", "note": "Waiting for the first verified release.", "builds": [] }
+  }
+}
