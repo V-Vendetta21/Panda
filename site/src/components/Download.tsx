@@ -223,6 +223,7 @@ export function Download({ detected }: { detected: PlatformId | null }) {
         <aside className="requirements" aria-label="Requirements and install notes">
           <h3>Requirements</h3>
           <SpringAccordion
+            key={tab}
             defaultOpen={tab}
             items={[
               {

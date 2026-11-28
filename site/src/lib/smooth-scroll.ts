@@ -7,14 +7,28 @@ import { cancelFrame, frame } from 'motion'
 
 let lenis: Lenis | null = null
 
-const headerOffset = () => -((document.querySelector('.site-header') as HTMLElement | null)?.offsetHeight ?? 0) - 8
+// Sections carry `scroll-margin-top` for the sticky header (site.css); both native
+// scrollIntoView and Lenis honour it, so no extra offset here.
+let settle: ResizeObserver | null = null
 
 export function scrollToHash(hash: string, immediate = false): boolean {
   const id = decodeURIComponent(hash.replace(/^#/, ''))
   const el = id ? document.getElementById(id) : null
   if (!el) return false
-  if (lenis) lenis.scrollTo(el, { offset: headerOffset(), immediate, duration: 1.1 })
-  else el.scrollIntoView({ behavior: immediate ? 'auto' : 'smooth', block: 'start' })
+  const go = (now: boolean) => {
+    if (lenis) lenis.scrollTo(el, { immediate: now, duration: 1.1, force: true })
+    else el.scrollIntoView({ behavior: now ? 'auto' : 'smooth', block: 'start' })
+  }
+  go(immediate)
+  // If the page above the target changes height while we land (images, the lazy scroll
+  // sequence replacing its static stand-in), land again on the target's new position.
+  settle?.disconnect()
+  settle = new ResizeObserver(() => go(true))
+  settle.observe(document.body)
+  window.setTimeout(() => {
+    settle?.disconnect()
+    settle = null
+  }, immediate ? 2500 : 1600)
   // Focus the section for keyboard and screen-reader users without a second jump.
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1')
   el.focus({ preventScroll: true })
@@ -33,7 +47,11 @@ export function startSmoothScroll(reduced: boolean): () => void {
     window.dispatchEvent(new HashChangeEvent('hashchange'))
     scrollToHash(hash)
   }
-  const onPop = () => scrollToHash(location.hash || '#top')
+  const onPop = () => {
+    if (location.hash && scrollToHash(location.hash)) return
+    if (lenis) lenis.scrollTo(0, { duration: 1.1, force: true })
+    else window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   document.addEventListener('click', onClick)
   window.addEventListener('popstate', onPop)
 
@@ -44,6 +62,7 @@ export function startSmoothScroll(reduced: boolean): () => void {
     frame.update(update, true)
   }
   // Opened with a hash (or restored by the browser): land there once layout is ready.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
   if (location.hash) requestAnimationFrame(() => scrollToHash(location.hash, true))
 
   return () => {

@@ -35,9 +35,6 @@
 * {
   box-sizing: border-box;
 }
-html {
-  scroll-padding-top: calc(var(--header-h) + 8px);
-}
 /* Lenis */
 html.lenis,
 html.lenis body {

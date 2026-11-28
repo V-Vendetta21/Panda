@@ -45,7 +45,7 @@ Typecheck, unit tests and a production build:
 npm run check
 ```
 
-Build the Windows installer (`dist\Panda-Setup-0.2.0.exe`):
+Build the Windows installer (`dist\Panda-Setup-<version>.exe`):
 
 ```powershell
 npm run dist:win
@@ -69,20 +69,91 @@ npm run build
 xvfb-run -a -s "-screen 0 1440x900x24" npm run test:e2e
 ```
 
-## macOS
+## Packaging on each OS
 
-`npm run dist:mac` builds `Panda-<version>-mac-arm64.zip` (Apple Silicon) and
-`Panda-<version>-mac-x64.zip` (Intel), and it works from Linux too. That build is **unsigned and
-not notarized**, so after dragging Panda.app into Applications, run
-`xattr -dr com.apple.quarantine /Applications/Panda.app` once (the zip's *READ ME FIRST* explains).
-Electron's binaries are left byte-for-byte as shipped (`electron-builder.mac.yml` turns fuses off),
-because flipping fuses breaks their code signatures and Apple Silicon won't run unsigned code.
-Building on a Mac with a Developer ID (`CSC_LINK`) can sign, notarize and keep the fuses.
+Each platform is built and checked on its own OS. The **Release** workflow
+(`.github/workflows/release.yml`) does all of this on GitHub's runners; the commands below are the
+same steps by hand.
 
-On macOS Panda has no Dock icon; it lives in the menu bar. The talk shortcut is ⌃⌥Space. Keys
-go in the Keychain, and Panda asks for microphone access on the first press. **Perching on other
-apps' windows isn't available on macOS yet** (it needs the Accessibility API); Panda stays on the
-desktop. The Mac build hasn't been run on a Mac yet.
+**Windows** (PowerShell, NSIS 3 installed):
+
+```powershell
+npm run build
+npx electron-builder --win dir --x64
+node scripts/make-installer.mjs
+pwsh scripts/windows-install-check.ps1 -Installer (Get-ChildItem dist\Panda-Setup-*.exe).FullName
+```
+
+**macOS** (on a Mac; once per architecture). With a Developer ID certificate and notarization key
+in the environment (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`,
+`APPLE_API_ISSUER`) the build is signed and notarized:
+
+```bash
+npm run build
+npx electron-builder --mac zip --arm64
+bash scripts/mac-package-check.sh dist/Panda-*-mac-arm64.zip arm64
+```
+
+Without those credentials, add `-c.mac.identity=- -c.mac.notarize=false` for an ad-hoc signed
+test build. It runs, but Gatekeeper rejects it after a download, so it isn't published.
+(`npm run dist:mac:from-linux` reproduces the old Linux-built zip and is not for distribution.)
+
+**Linux** (Ubuntu or Debian):
+
+```bash
+npm run dist:linux
+sudo apt install ./dist/Panda-*-linux-amd64.deb
+bash scripts/linux-desktop-check.sh panda
+```
+
+The desktop check needs `xvfb openbox stalonetray dbus-x11 xdotool imagemagick x11-utils`. It
+launches the installed app as your user and drives it with real clicks and keystrokes.
+
+## Publishing a release
+
+1. Bump `version` in `package.json` and write `docs/release-notes/v<version>.md`.
+2. Push the commit, then push a tag:
+
+   ```bash
+   git tag v0.3.2
+   ```
+
+   ```bash
+   git push origin v0.3.2
+   ```
+
+3. The Release workflow packages every platform on native runners and runs the packaged checks. It
+   then publishes a GitHub Release with the Windows installer, the Linux `.deb` and AppImage,
+   `SHA256SUMS.txt` and `release-manifest.json`. macOS zips are added only when they're signed with
+   a Developer ID and notarized; until then they stay as workflow artifacts and the site shows
+   macOS as "in testing".
+4. Rebuild the site (`cd site && npm run build`, or run the Site workflow): it reads the new
+   manifest, so the download buttons follow the release.
+
+See [docs/platform-testing.md](docs/platform-testing.md) for what each check covers and the bugs
+found on the way.
+
+## The download site
+
+The download site lives in [`site/`](site/README.md), in React and TypeScript with Vite:
+
+```bash
+cd site && npm ci && npm run dev
+```
+
+## macOS notes
+
+On macOS Panda has no Dock icon; it lives in the menu bar. The talk shortcut is ⌃⌥Space. Keys go in
+the Keychain, and Panda asks for microphone access on the first press. **Perching on other apps'
+windows isn't available on macOS yet** (it needs the Accessibility API), so Panda stays on the
+desktop.
+
+## Linux notes
+
+Use the `.deb` on Ubuntu 24.04 and later: it installs the AppArmor profile that lets Chromium's
+sandbox run with Ubuntu's protections on. The AppImage needs `libfuse2` (`libfuse2t64` on 24.04).
+Under Wayland, Panda restarts itself through XWayland so it can place the Island and perch; it can
+only perch on apps that also run through XWayland. The tray needs AppIndicator support.
 
 ## Shortcuts
 
