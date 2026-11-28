@@ -18,13 +18,13 @@ way a user launches it; runs from the source tree don't count.
 
 ## Latest results
 
-[Release run 3](https://github.com/V-Vendetta21/Panda/actions/runs/46164334423) on commit 579082a. Each job
+[Release run](https://github.com/V-Vendetta21/Panda/actions/runs/46172347623) on commit 6dff367 (with the Quit fix; the same results as [the earlier run](https://github.com/V-Vendetta21/Panda/actions/runs/46164334423)). Each job
 installed or extracted the real artifact and ran the checks below:
 
 | Job | Runner | Result |
 | --- | --- | --- |
 | Windows x64 installer | windows-latest | Pass: install, Start menu, launch, uninstall; user data kept. Installer **not code-signed**. |
-| .deb | ubuntu-24.04, AppArmor restriction = 1 | Pass: 10/10 desktop checks |
+| .deb | ubuntu-24.04, AppArmor restriction = 1 | Pass: 10/10 desktop checks, Quit on the first try |
 | AppImage | ubuntu-24.04, AppArmor restriction = 1, libfuse2t64 | Pass: 10/10 |
 | AppImage | ubuntu-22.04, libfuse2 | Pass: 10/10 |
 | macOS arm64 | macos-15 (Apple Silicon) | Pass: arch, `codesign --verify --deep --strict` (ad-hoc), mic entitlement, fuses, resources, Finder-style launch, Quit. Gatekeeper **rejects** a downloaded copy: not Developer ID signed or notarized. |
