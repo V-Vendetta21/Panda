@@ -132,6 +132,8 @@ jobs:
             echo "signing=developer-id" >> "$GITHUB_OUTPUT"
           else
             echo "No Developer ID / notarization secrets: ad-hoc signed test build"
+            # Empty secrets arrive as empty strings; electron-builder would read CSC_LINK="" as a path.
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER
             CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac zip --${{ matrix.arch }} -c.mac.identity=- -c.mac.notarize=false --publish never
             echo "signing=ad-hoc" >> "$GITHUB_OUTPUT"
           fi

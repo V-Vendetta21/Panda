@@ -47,14 +47,14 @@ VIAddVersionKey "LegalCopyright" "${APP_NAME}"
 
 ; ---------------------------------------------------------------- pages
 
-!define MUI_ICON "${BUILDDIR}/icon.ico"
-!define MUI_UNICON "${BUILDDIR}/icon.ico"
-!define MUI_WELCOMEFINISHPAGE_BITMAP "${BUILDDIR}/installer-sidebar.bmp"
-!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${BUILDDIR}/installer-sidebar.bmp"
+!define MUI_ICON "${BUILDDIR}\icon.ico"
+!define MUI_UNICON "${BUILDDIR}\icon.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${BUILDDIR}\installer-sidebar.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${BUILDDIR}\installer-sidebar.bmp"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
-!define MUI_HEADERIMAGE_BITMAP "${BUILDDIR}/installer-header.bmp"
-!define MUI_HEADERIMAGE_UNBITMAP "${BUILDDIR}/installer-header.bmp"
+!define MUI_HEADERIMAGE_BITMAP "${BUILDDIR}\installer-header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "${BUILDDIR}\installer-header.bmp"
 !define MUI_ABORTWARNING
 
 !define MUI_WELCOMEPAGE_TITLE "Install Panda"
@@ -100,7 +100,7 @@ Section "Panda" SecMain
   SetOutPath "$INSTDIR"
   ; Remove the previous version's app files (only the ones Panda installs) so nothing stale lingers.
   !insertmacro REMOVE_APP_FILES
-  File /r "${APPDIR}/*.*"
+  File /r "${APPDIR}\*.*"
 
   WriteUninstaller "$INSTDIR\${UNINSTALLER}"
   CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
