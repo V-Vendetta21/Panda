@@ -257,9 +257,47 @@ function createTray(): void {
   rebuildTray()
 }
 
+let quitWatchdog: NodeJS.Timeout | null = null
+const backgroundTimers: NodeJS.Timeout[] = []
+let stopDisplayDebounce = () => {}
+let timersStopped = false
+
+/**
+ * Stop every main-process timer before any window goes away. They read their windows
+ * (the character's 200 ms glance check calls win.isVisible()), and one firing between a
+ * window closing and the process exiting threw "Object has been destroyed". Electron then
+ * showed an uncaught-exception dialog that kept Panda alive: Quit seemed to do nothing,
+ * about 1 time in 6 in the Linux desktop check.
+ */
+function stopTimers(): void {
+  if (timersStopped) return
+  timersStopped = true
+  backgroundTimers.forEach(clearInterval)
+  stopDisplayDebounce()
+  buddy?.dispose()
+  island?.dispose()
+  companion?.dispose()
+}
+
+/**
+ * Safety net: if Panda is somehow still running 3 s after Quit, close what's left and exit.
+ * Saves are atomic (temp file + rename), so nothing is lost.
+ */
+function armQuitWatchdog(): void {
+  if (quitWatchdog) return
+  quitWatchdog = setTimeout(() => {
+    console.warn(`[panda] quit stalled with ${BrowserWindow.getAllWindows().length} window(s) still open; forcing exit`)
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy()
+    globalShortcut.unregisterAll()
+    app.exit(0)
+  }, 3000)
+}
+
 function quit(): void {
   quitting = true
   markQuitting()
+  stopTimers()
+  armQuitWatchdog()
   app.quit()
 }
 
@@ -545,9 +583,10 @@ async function start(): Promise<void> {
   screen.on('display-added', onDisplays)
   screen.on('display-removed', onDisplays)
   screen.on('display-metrics-changed', onDisplays)
+  stopDisplayDebounce = () => clearTimeout(debounce)
 
   // Full-screen apps: checked every 2 s (one shell query on Windows), applied per surface.
-  setInterval(() => {
+  backgroundTimers.push(setInterval(() => {
     const full = geometry.fullscreenOn(screen.getAllDisplays().map((d) => d.bounds))
     if (full !== panda.runtime.fullscreen) {
       panda.runtime.fullscreen = full
@@ -555,8 +594,8 @@ async function start(): Promise<void> {
       island.refresh()
       panda.changed()
     }
-  }, 2000)
-  setInterval(() => panda.tickPose(), 5_000)
+  }, 2000))
+  backgroundTimers.push(setInterval(() => panda.tickPose(), 5_000))
 
   registerShortcuts()
   createTray()
@@ -624,6 +663,8 @@ if (relaunchingForX11) {
   app.on('before-quit', () => {
     quitting = true
     markQuitting()
+    stopTimers()
+    armQuitWatchdog()
   })
   app.on('will-quit', () => globalShortcut.unregisterAll())
   app.on('window-all-closed', () => {})

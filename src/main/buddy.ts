@@ -458,7 +458,7 @@ export class BuddyController {
 
   private startGlance(): void {
     this.glanceTimer = setInterval(() => {
-      if (!this.win.isVisible() || !this.p.state.settings.character.glance || this.p.motion() === 'reduced') return
+      if (this.win.isDestroyed() || !this.win.isVisible() || !this.p.state.settings.character.glance || this.p.motion() === 'reduced') return
       const c = screen.getCursorScreenPoint()
       const b = this.sceneRect()
       const hx = b.x + b.width / 2

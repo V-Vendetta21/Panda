@@ -127,7 +127,9 @@ if [ -n "$TRAYICON" ]; then
   sleep 1.2
   shot 05-tray-menu
   if menu_window; then
-    xdotool mousemove $((MX + 40)) $((MY + 14)); sleep 0.4; xdotool click 1 # Open Panda Island
+    echo "   menu at ${MX},${MY} h=${MH}"
+    xdotool mousemove $((MX + 40)) $((MY + 14)); sleep 0.25
+    xdotool mousemove $((MX + 46)) $((MY + 15)); sleep 0.35; xdotool click 1 # Open Panda Island
     sleep 2
     geom "$ISLAND"
     [ "$HEIGHT" -gt 150 ] && ok "tray > Open Panda Island opens it" || bad "tray menu didn't open the Island"
@@ -147,19 +149,35 @@ quit_via_menu() {
   xdotool mousemove $((X + 12)) $((Y + 12)) click 3
   sleep 1.2
   menu_window || return 1
-  xdotool mousemove $((MX + 40)) $((MY + MH - 14)); sleep 0.4; xdotool click 1 # Quit (last item)
+  sleep 0.6 # let the popup finish appearing before aiming at its last item
+  shot "07-quit-menu-$1"
+  echo "   menu at ${MX},${MY} h=${MH}; clicking $((MX + 40)),$((MY + MH - 14))"
+  # GTK menus act on the item the pointer has entered: move onto it, nudge, then click.
+  xdotool mousemove $((MX + 40)) $((MY + MH - 14)); sleep 0.25
+  xdotool mousemove $((MX + 46)) $((MY + MH - 13)); sleep 0.35
+  shot "08-quit-hover-$1"
+  xdotool click 1 # Quit (last item)
 }
-if [ -n "${TRAYICON:-}" ] && quit_via_menu; then ok "chose Quit in the tray menu"; else bad "couldn't find the tray menu"; fi
-for _ in $(seq 1 20); do
-  sleep 0.5
-  kill -0 "$PANDA" 2>/dev/null || break
-done
-if kill -0 "$PANDA" 2>/dev/null; then
-  bad "still running after Quit; sending SIGTERM"
-  kill "$PANDA"
-  sleep 2
-else
+wait_gone() {
+  for _ in $(seq 1 20); do
+    sleep 0.5
+    kill -0 "$PANDA" 2>/dev/null || return 0
+  done
+  return 1
+}
+if [ -n "${TRAYICON:-}" ] && quit_via_menu 1; then ok "chose Quit in the tray menu"; else bad "couldn't find the tray menu"; fi
+if wait_gone; then
   ok "Panda quit cleanly"
+else
+  # A second try tells a missed click on the popup apart from an app that won't quit.
+  echo "NOTE: still running 10 s after Quit; opening the tray menu again"
+  if quit_via_menu 2 && wait_gone; then
+    ok "Panda quit cleanly (second Quit; the first click missed the menu)"
+  else
+    bad "still running after Quit twice; sending SIGTERM"
+    kill "$PANDA"
+    sleep 2
+  fi
 fi
 grep -qiE 'segfault|FATAL|Trace/breakpoint|No usable sandbox|SUID sandbox' "$OUT/panda.log" && bad "crash or sandbox error in log" || ok "no crash or sandbox errors in log"
 

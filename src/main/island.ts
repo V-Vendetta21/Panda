@@ -81,7 +81,7 @@ export class IslandController {
   /** "Follow my active display": check which display the pointer is on, once a second. */
   private startFollowLoop(): void {
     this.followTimer = setInterval(() => {
-      if (this.p.state.settings.island.placement !== 'follow') return
+      if (this.win.isDestroyed() || this.p.state.settings.island.placement !== 'follow') return
       const id = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id
       if (id !== this.followDisplay && !this.p.runtime.islandExpanded) {
         this.followDisplay = id
