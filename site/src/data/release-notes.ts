@@ -16,7 +16,7 @@ export const RELEASE_HIGHLIGHTS: { title: string; items: string[] }[] = [
       'Typing into the open Island under X11 window managers.',
       'No spell-check dictionary download at startup: Panda makes no network requests you didn’t ask for.',
       'Wayland sessions run Panda through XWayland, so the Island sits at the top of the screen.',
-      'A .deb package that keeps Chromium’s sandbox working on Ubuntu 24.04.'
+      'A .deb package for Ubuntu and Debian: no FUSE needed, with a menu entry.'
     ]
   }
 ]

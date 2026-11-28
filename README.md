@@ -150,8 +150,8 @@ desktop.
 
 ## Linux notes
 
-Use the `.deb` on Ubuntu 24.04 and later: it installs the AppArmor profile that lets Chromium's
-sandbox run with Ubuntu's protections on. The AppImage needs `libfuse2` (`libfuse2t64` on 24.04).
+The `.deb` is the easiest on Ubuntu and Debian (no FUSE, a menu entry, an AppArmor profile). The
+AppImage runs anywhere with `libfuse2` (`libfuse2t64` on Ubuntu 24.04, which doesn't install it).
 Under Wayland, Panda restarts itself through XWayland so it can place the Island and perch; it can
 only perch on apps that also run through XWayland. The tray needs AppIndicator support.
 

@@ -9,7 +9,6 @@ way a user launches it; runs from the source tree don't count.
 | Build | OS / arch | Symptom | Cause | Fix | Verified by |
 | --- | --- | --- | --- | --- | --- |
 | 0.3.1 AppImage | Ubuntu 24.04, x86-64 | Won't start: `dlopen(): error loading libfuse.so.2` | Ubuntu 24.04 doesn't install libfuse2; AppImages need it | Ship a `.deb` (no FUSE); document `sudo apt install libfuse2t64` for the AppImage | Reproduced on a clean 24.04 install; AppImage runs after installing libfuse2t64 |
-| 0.3.1 AppImage | Ubuntu 24.04, x86-64 | Chromium sandbox can't start (unprivileged user namespaces blocked by AppArmor) | 24.04 restricts user namespaces to apps with an AppArmor profile; an AppImage can't install one | `.deb` installs electron-builder's AppArmor profile; the restriction stays on | `linux-deb` job: installs the .deb on Ubuntu 24.04 with the restriction on and runs the desktop check |
 | 0.3.1 (all Linux) | X11 with a window manager | Clicking the Island opens it, but typing goes nowhere | The Island window is created non-focusable; on X11 `setFocusable(true)` never updates the window's input hint, so the window manager never gives it the keyboard | On Linux the Island stays focusable and is only ever shown inactive (`src/main/windows.ts`, `src/main/island.ts`) | `scripts/linux-desktop-check.sh`: real clicks and keystrokes under Openbox; typed timer runs |
 | 0.3.1 (all Linux) | any | A request to `redirector.gvt1.com` at startup (Chromium spell-check dictionary), contradicting "nothing leaves your computer" | Linux has no OS spell checker, so Chromium downloads Hunspell dictionaries | Spell check off on Linux: `webPreferences.spellcheck`, plus disabling it as each session is created | Chromium net log of a 25 s startup shows no requests |
 | 0.3.1 (all Linux) | Wayland session | Panda's windows are native Wayland surfaces: no top-centre Island, no always-on-top, no perching | Electron 45 picks Wayland automatically; Wayland doesn't let apps place their windows | Relaunch once with `--ozone-platform=x11` when XWayland is available (`src/main/index.ts`) | Headless Weston + XWayland: windows appear as X11 windows after the relaunch |
@@ -26,3 +25,10 @@ Automated, on native GitHub runners (`.github/workflows/release.yml`):
 - **macOS arm64** (`macos-15`) and **x64** (`macos-15-intel`): binary architectures, bundled model and runtime, Info.plist, `codesign --verify --deep --strict`, entitlements, fuses, Gatekeeper's verdict on a quarantined copy, launch through LaunchServices, helper processes, crash reports, Quit Apple Event.
 
 Manual (needs a real display or device): the macOS microphone prompt and push-to-talk, the menu-bar icon on a real Mac, Windows SmartScreen and tray on a real PC, Linux tray on GNOME (needs the AppIndicator extension, which Ubuntu ships), and perching on GNOME/KDE under XWayland.
+
+## Checked and not a bug
+
+- **AppImage under Ubuntu 24.04's AppArmor user-namespace restriction.** I expected Chromium's
+  sandbox to fail there. With `kernel.apparmor_restrict_unprivileged_userns = 1` (the runner's
+  default and Ubuntu's desktop default), the AppImage launched and passed the full desktop check
+  with no sandbox errors (`linux-appimage-2404` job). The only AppImage requirement found is libfuse2.

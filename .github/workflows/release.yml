@@ -89,10 +89,9 @@ jobs:
         with: { name: check-linux-appimage, path: linux-appimage-check }
 
   linux-appimage-2404:
-    name: AppImage on Ubuntu 24.04 (known limitation, informational)
+    name: AppImage on Ubuntu 24.04 (AppArmor userns restriction on)
     needs: linux
     runs-on: ubuntu-24.04
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -213,8 +212,9 @@ jobs:
     # with Developer ID signing; otherwise it stays in testing and the release goes out without it.
     if: >-
       !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
-      needs.windows.result == 'success' && needs.linux-deb.result == 'success' && needs.linux-appimage.result == 'success'
-    needs: [linux, linux-deb, linux-appimage, mac, windows]
+      needs.windows.result == 'success' && needs.linux-deb.result == 'success' && needs.linux-appimage.result == 'success' &&
+      needs.linux-appimage-2404.result == 'success'
+    needs: [linux, linux-deb, linux-appimage, linux-appimage-2404, mac, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -239,7 +239,7 @@ jobs:
           {
             "windows": { "status": "available", "note": "Not code-signed yet: Windows SmartScreen asks you to confirm (More info, then Run anyway)." },
             "mac": { "status": "$mac_status", "note": "$mac_note", "testing": ["arm64", "x64"] },
-            "linux": { "status": "available", "note": "Use the .deb on Ubuntu 24.04 and later; the AppImage needs libfuse2 and is blocked by AppArmor there." }
+            "linux": { "status": "available", "note": "The .deb is the easiest on Ubuntu and Debian. The AppImage runs anywhere with libfuse2 (libfuse2t64 on Ubuntu 24.04)." }
           }
           EOF
           cp release-status.json release/

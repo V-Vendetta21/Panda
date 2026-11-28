@@ -40,12 +40,12 @@ function steps(b: Build): ReactNode[] {
   if (b.file.endsWith('.deb'))
     return [
       <>Install it from a terminal in your Downloads folder: <Code>{`sudo apt install ./${b.file}`}</Code></>,
-      <>Open <strong>Panda</strong> from your applications. It sets up the AppArmor profile Ubuntu 24.04 needs, so Chromium’s sandbox stays on.</>
+      <>Open <strong>Panda</strong> from your applications. No extra libraries needed; it adds a menu entry and an AppArmor profile for Chromium’s sandbox.</>
     ]
   if (b.file.endsWith('.AppImage'))
     return [
       <>Make it executable and run it: <Code>{`chmod +x ${b.file} && ./${b.file}`}</Code></>,
-      <>Needs <code>libfuse2</code> (Ubuntu 22.04: <code>sudo apt install libfuse2</code>). On Ubuntu 24.04 and later, use the .deb instead: AppArmor blocks the AppImage’s sandbox there.</>
+      <>Needs <code>libfuse2</code>: on Ubuntu 24.04 <code>sudo apt install libfuse2t64</code>, on 22.04 <code>sudo apt install libfuse2</code>. Without it the AppImage won’t start.</>
     ]
   return [
     <>Double-click the zip, then drag <strong>Panda</strong> into Applications.</>,
@@ -255,7 +255,8 @@ export function Download({ detected }: { detected: PlatformId | null }) {
                 title: 'Linux (X11 and Wayland)',
                 content: (
                   <ul>
-                    <li>x86-64. Checked on Ubuntu 24.04 (.deb) and Ubuntu 22.04 (AppImage) with real clicks and typing.</li>
+                    <li>x86-64. Checked on Ubuntu 24.04 (.deb and AppImage, with Ubuntu’s AppArmor restriction on) and Ubuntu 22.04 (AppImage), with real clicks and typing.</li>
+                    <li>The AppImage needs libfuse2 (libfuse2t64 on Ubuntu 24.04); the .deb needs nothing extra.</li>
                     <li>X11: everything works, including perching on other windows.</li>
                     <li>
                       Wayland: Panda restarts itself through XWayland so the Island can sit at the top of the screen. It can only perch on apps that also run

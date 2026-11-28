@@ -76,9 +76,9 @@ mac:
     NSMicrophoneUsageDescription: Panda listens only while you hold the talk shortcut, and turns speech into text on this Mac.
 
 linux:
-  # .deb is the recommended Linux download: its install script sets up the AppArmor profile
-  # Ubuntu 24.04+ needs for Chromium's sandbox. The AppImage is the portable option (needs
-  # libfuse2; on Ubuntu 24.04+ AppArmor blocks its sandbox, so use the .deb there).
+  # .deb is the recommended Linux download on Ubuntu/Debian: no FUSE needed, a menu entry,
+  # and an AppArmor profile for Chromium's sandbox. The AppImage is the portable option; it
+  # needs libfuse2 (libfuse2t64 on Ubuntu 24.04), which stock Ubuntu 24.04 doesn't install.
   target:
     - target: deb
       arch: [x64]
