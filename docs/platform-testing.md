@@ -15,6 +15,21 @@ way a user launches it; runs from the source tree don't count.
 | 0.3.0 mac zips (built on Linux) | macOS, arm64 and x64 | Downloaded copy reported as damaged; can't be opened without removing the quarantine flag | Built on Linux: no codesign, so the bundle seal was broken by the Info.plist and renamed helpers | Build on a Mac (release workflow, `macos-15` and `macos-15-intel`), sign (Developer ID when configured, ad-hoc otherwise), fuses flipped before signing | `mac-repro` job reproduces the failure on the old zip; `mac` jobs run `scripts/mac-package-check.sh` |
 | 0.3.0 mac | macOS, hardened runtime | Push-to-talk would be denied the microphone once signed with the hardened runtime | No `com.apple.security.device.audio-input` entitlement | `build/entitlements.mac.plist` | `mac-package-check.sh` checks the signed entitlements |
 
+## Latest results
+
+[Release run 3](https://github.com/V-Vendetta21/Panda/actions/runs/46164334423) on commit 579082a. Each job
+installed or extracted the real artifact and ran the checks below:
+
+| Job | Runner | Result |
+| --- | --- | --- |
+| Windows x64 installer | windows-latest | Pass: install, Start menu, launch, uninstall; user data kept. Installer **not code-signed**. |
+| .deb | ubuntu-24.04, AppArmor restriction = 1 | Pass: 10/10 desktop checks |
+| AppImage | ubuntu-24.04, AppArmor restriction = 1, libfuse2t64 | Pass: 10/10 |
+| AppImage | ubuntu-22.04, libfuse2 | Pass: 10/10 |
+| macOS arm64 | macos-15 (Apple Silicon) | Pass: arch, `codesign --verify --deep --strict` (ad-hoc), mic entitlement, fuses, resources, Finder-style launch, Quit. Gatekeeper **rejects** a downloaded copy: not Developer ID signed or notarized. |
+| macOS x64 | macos-15-intel | Same as arm64 |
+| Old Linux-built zip (0.3.0 method) | macos-15 | Fails as expected: "code has no resources but signature indicates they must be present"; no fuses; no mic entitlement |
+
 ## Package checks
 
 Automated, on native GitHub runners (`.github/workflows/release.yml`):
