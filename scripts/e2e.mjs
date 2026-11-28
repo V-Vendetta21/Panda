@@ -336,7 +336,7 @@ try {
   const pill = await h.hook('islandBounds')
   check(pill.y === wa.y + 8 && Math.abs(pill.x + pill.width / 2 - (wa.x + wa.width / 2)) <= 1, 'island centred at the top of the work area', pill)
   check(pill.width < 270 && pill.height < 70, 'idle island window hugs the pill (title bars around it stay clickable)', pill)
-  check(!(await h.hook('islandFocusable')), 'idle island never activates itself')
+  check(!(await h.hook(linux ? 'islandFocused' : 'islandFocusable')), 'idle island never activates itself')
   if (hasXdo) xdo('key', 'ctrl+shift+space')
   else await h.hook('expandIsland')
   check(await until(async () => (await h.hook('runtime')).islandExpanded), 'island shortcut opens the controls')
@@ -351,7 +351,7 @@ try {
   await h.island.keyboard.press('Shift+Tab')
   await h.island.keyboard.press('Escape')
   check(await until(async () => !(await h.hook('runtime')).islandExpanded), 'Esc closes it')
-  check(!(await h.hook('islandFocusable')), 'and it goes back to not taking focus')
+  check(!(await h.hook(linux ? 'islandFocused' : 'islandFocusable')), 'and it goes back to not taking focus')
   const pillAgain = await until(async () => {
     const b = await h.hook('islandBounds')
     return b.width < 270 ? b : null

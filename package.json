@@ -1,7 +1,7 @@
 {
   "name": "panda",
   "productName": "Panda",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "A desktop companion that perches on your windows, with Panda Island for chat, push-to-talk and timers.",
   "main": "./out/main/index.js",
   "author": "Panda",
@@ -21,7 +21,9 @@
     "check": "npm run typecheck && npm test && npm run build",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "dist:win:nsis": "npm run build && electron-builder --win dir --x64 && node scripts/make-installer.mjs",
-    "dist:mac": "npm run build && electron-builder --mac zip --x64 --arm64 --config electron-builder.mac.yml",
+    "dist:mac": "npm run build && electron-builder --mac zip",
+    "dist:mac:from-linux": "npm run build && electron-builder --mac zip --x64 --arm64 --config electron-builder.mac.yml",
+    "dist:linux": "npm run build && electron-builder --linux deb AppImage --x64",
     "dist:dir": "npm run build && electron-builder --dir",
     "assets": "python scripts/build_assets.py",
     "models": "node scripts/fetch-models.mjs"

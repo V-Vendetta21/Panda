@@ -43,6 +43,20 @@ import { randomUUID } from 'node:crypto'
 const isE2E = process.env.PANDA_E2E === '1'
 if (process.env.PANDA_USER_DATA) app.setPath('userData', process.env.PANDA_USER_DATA)
 const isMac = process.platform === 'darwin'
+
+// Linux under Wayland: Electron runs as a native Wayland client there, and Wayland doesn't
+// let apps place their own windows or keep them on top, so the Island couldn't sit at the top
+// centre and Panda couldn't perch. When XWayland is available (DISPLAY is set), start again
+// through it. The platform is chosen before this code runs, so it has to be a relaunch with
+// the flag. An AppImage relaunches its own file (its mount disappears when this process
+// exits). Without XWayland Panda carries on as a Wayland client.
+const relaunchingForX11 =
+  process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY && !!process.env.DISPLAY && !process.argv.some((a) => a.startsWith('--ozone-platform')) && !process.env.PANDA_NATIVE_WAYLAND
+if (relaunchingForX11) {
+  if (process.env.PANDA_E2E) console.log("[panda] relaunching through XWayland")
+  app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args: [...process.argv.slice(1), '--ozone-platform=x11'] })
+  app.exit(0)
+}
 const APP_ID = 'app.panda.desktop'
 
 // Models and the WASM runtime are served from the app's resources folder on this scheme.
@@ -569,6 +583,7 @@ function exposeTestHooks(): void {
     islandBounds: () => island.win.getBounds(),
     islandVisible: () => island.win.isVisible(),
     islandFocusable: () => island.win.isFocusable(),
+    islandFocused: () => island.win.isFocused(),
     bubbleBounds: () => bubble.win.getBounds(),
     bubbleVisible: () => bubble.win.isVisible(),
     expandIsland: () => island.expand(),
@@ -598,7 +613,10 @@ function exposeTestHooks(): void {
   }
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (relaunchingForX11) {
+  if (process.env.PANDA_E2E) console.log("[panda] relaunching through XWayland")
+  // exiting: the relaunched process does the work
+} else if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   if (process.platform === 'win32') app.setAppUserModelId(APP_ID)
@@ -610,6 +628,15 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => globalShortcut.unregisterAll())
   app.on('window-all-closed', () => {})
   if (isMac) app.dock?.hide()
+  // Linux has no OS spell checker, so Chromium would fetch a dictionary from Google as soon
+  // as a session exists. Panda makes no network requests you didn't ask for: turn it off
+  // the moment each session is created (see also webPreferences.spellcheck in windows.ts).
+  if (process.platform === 'linux')
+    app.on('session-created', (s) => {
+      s.setSpellCheckerEnabled(false)
+      s.setSpellCheckerLanguages([])
+      if (process.env.PANDA_E2E) console.log('[panda] spellcheck off for a new session')
+    })
   void app.whenReady().then(start)
 }
 void quitting

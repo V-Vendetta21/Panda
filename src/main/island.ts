@@ -140,7 +140,7 @@ export class IslandController {
     this.p.runtime.composer = 'island'
     this.refresh()
     this.layout()
-    this.win.setFocusable(true)
+    if (process.platform !== 'linux') this.win.setFocusable(true)
     this.win.show()
     this.win.focus()
     this.win.webContents.focus()
@@ -158,7 +158,7 @@ export class IslandController {
     const hadFocus = this.win.isFocused()
     this.p.runtime.islandExpanded = false
     if (this.p.runtime.composer === 'island') this.p.runtime.composer = null
-    this.win.setFocusable(false)
+    if (process.platform !== 'linux') this.win.setFocusable(false)
     if (returnFocus && hadFocus) {
       const prev = this.previousForeground
       if (!(prev && this.p.geometry.activate?.(prev))) this.win.blur()

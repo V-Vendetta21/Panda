@@ -1,5 +1,9 @@
-# macOS build from a non-Mac machine: same config, but leave Electron's binaries byte-for-byte
-# as shipped. Flipping fuses edits the framework binary, which breaks its code signature, and
-# Apple Silicon refuses to run unsigned code. (Builds made on a Mac can re-sign and keep fuses.)
+# NOT for public downloads. A macOS build from a non-Mac machine (npm run dist:mac:from-linux):
+# it can't sign, so it leaves Electron's binaries byte-for-byte as shipped (flipping fuses
+# would break their code signatures, and Apple Silicon refuses to run unsigned code). The
+# bundle's own seal is still broken, so Gatekeeper reports a downloaded copy as "damaged".
+# Public builds come from a Mac: see the mac section of electron-builder.yml.
 extends: ./electron-builder.yml
 electronFuses: null
+mac:
+  identity: null

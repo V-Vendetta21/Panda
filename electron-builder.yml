@@ -53,12 +53,19 @@ nsis:
   deleteAppDataOnUninstall: false
 
 mac:
-  # Built on Linux as a zipped .app (no DMG tooling or Apple signing there). Unsigned:
-  # first launch needs right-click > Open (see docs/mac.md). Build x64 and arm64 separately.
+  # Build on a Mac (`npm run dist:mac -- --arm64` or `--x64`); the release workflow uses
+  # GitHub's Apple Silicon and Intel runners. With a Developer ID certificate (CSC_LINK /
+  # CSC_KEY_PASSWORD) and notarization credentials (APPLE_API_KEY…) in the environment the
+  # app is signed and notarized; without them pass `-c.mac.identity=-` for an ad-hoc signed
+  # test build. Fuses are flipped before signing, so the signature covers them.
   target:
     - target: zip
   icon: build/icon.png
   category: public.app-category.productivity
+  minimumSystemVersion: '12.0'
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   # Window perching uses Win32/X11 only, so ship no koffi binary at all on macOS.
   files:
     - '!node_modules/koffi/build/**'
@@ -69,6 +76,46 @@ mac:
     NSMicrophoneUsageDescription: Panda listens only while you hold the talk shortcut, and turns speech into text on this Mac.
 
 linux:
-  target: AppImage
+  # .deb is the recommended Linux download: its install script sets up the AppArmor profile
+  # Ubuntu 24.04+ needs for Chromium's sandbox. The AppImage is the portable option (needs
+  # libfuse2; on Ubuntu 24.04+ AppArmor blocks its sandbox, so use the .deb there).
+  target:
+    - target: deb
+      arch: [x64]
+    - target: AppImage
+      arch: [x64]
   icon: build/icon.png
   category: Utility
+  executableName: panda
+  synopsis: A desktop companion that perches on your windows
+  description: Panda sits on your app windows, with Panda Island at the top of the screen for chat, push-to-talk, timers and small games. Speech is turned into text on this computer.
+  maintainer: Panda <https://github.com/V-Vendetta21/Panda>
+  vendor: Panda
+  # Window perching uses the X11 bridge; only koffi's Linux x64 binary ships.
+  files:
+    - '!node_modules/koffi/build/koffi/{darwin_*,freebsd_*,linux_arm*,linux_ia32,linux_loong64,linux_riscv64d,musl_*,openbsd_*,win32_*}/**'
+    - '!node_modules/koffi/{src,doc,vendor}/**'
+  desktop:
+    entry:
+      Name: Panda
+      Comment: A desktop companion that perches on your windows
+      StartupWMClass: panda
+      Keywords: companion;timer;assistant;panda;
+
+deb:
+  artifactName: Panda-${version}-linux-amd64.${ext}
+  depends:
+    - libgtk-3-0 | libgtk-3-0t64
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0 | libatspi2.0-0t64
+    - libsecret-1-0
+  # The tray uses the desktop's status-icon support (AppIndicator on GNOME).
+  recommends:
+    - libayatana-appindicator3-1
+
+appImage:
+  artifactName: Panda-${version}-linux-x86_64.${ext}

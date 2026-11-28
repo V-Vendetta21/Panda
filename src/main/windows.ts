@@ -19,7 +19,9 @@ function prefs(page: Page): BrowserWindowConstructorOptions['webPreferences'] {
     contextIsolation: true,
     nodeIntegration: false,
     webSecurity: true,
-    spellcheck: page === 'bubble' || page === 'island' || page === 'app',
+    // Linux has no OS spell checker, so Chromium would download a dictionary from Google on
+    // first run. Panda makes no network requests you didn't ask for: no spell check there.
+    spellcheck: process.platform !== 'linux' && (page === 'bubble' || page === 'island' || page === 'app'),
     backgroundThrottling: false
   }
 }
@@ -68,7 +70,11 @@ export function createBubbleWindow(): BrowserWindow {
  * focusable only while expanded on purpose.
  */
 export function createIslandWindow(): BrowserWindow {
-  const win = new BrowserWindow({ ...overlay, width: 220, height: 60, focusable: false, icon: icon(), webPreferences: prefs('island') })
+  // Linux/X11: a window created non-focusable keeps its "no input" hint even after
+  // setFocusable(true), so the window manager never gives it the keyboard and typing in the
+  // open Island goes nowhere. There it stays focusable and is only ever shown inactive.
+  const focusable = process.platform === 'linux'
+  const win = new BrowserWindow({ ...overlay, width: 220, height: 60, focusable, icon: icon(), webPreferences: prefs('island') })
   // Above ordinary windows (and normal "always on top" ones), like a status overlay.
   win.setAlwaysOnTop(true, 'pop-up-menu')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
