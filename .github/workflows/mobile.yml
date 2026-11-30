@@ -1,0 +1,133 @@
+name: Mobile
+
+# Panda for Android and iPhone/iPad (mobile/, Capacitor). Builds on native runners and runs
+# the app the way a person would: the Android debug build on an emulator, driven through its
+# real WebView (scripts/android-device-check.mjs); the iOS simulator build launched on an
+# iPhone and an iPad simulator; the web bundle's layout checks in Chromium and WebKit.
+#
+# Signing (optional; nothing here publishes anything):
+#   ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#     → a signed release APK + AAB. Without them the release AAB/APK are unsigned.
+#   iOS device/TestFlight builds need an Apple Developer team; the simulator build needs none.
+
+on:
+  push:
+    branches: ['claude/panda-download-site']
+    paths: ['mobile/**', 'src/shared/**', 'src/renderer/src/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: mobile
+
+jobs:
+  web:
+    name: Web bundle (phone + iPad layouts, Chromium + WebKit)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright-core install chromium webkit
+      - name: Layout and interaction checks
+        run: |
+          npx vite preview --port 4320 --strictPort &
+          sleep 3
+          node scripts/mobile-web-check.mjs http://localhost:4320/ device-check/web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mobile-web-check, path: mobile/device-check/web }
+
+  android:
+    name: Android (Gradle debug + release, emulator check)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Gradle debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Release signing key (if configured)
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/panda.jks"; echo "PANDA_KEYSTORE=$RUNNER_TEMP/panda.jks" >> "$GITHUB_ENV"; fi
+      - name: Gradle release AAB + APK
+        working-directory: mobile/android
+        env:
+          PANDA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PANDA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PANDA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease assembleRelease --no-daemon
+      - name: Checksums
+        working-directory: mobile/android/app/build/outputs
+        run: find . -name '*.apk' -o -name '*.aab' | xargs sha256sum | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-builds
+          path: |
+            mobile/android/app/build/outputs/apk/**/*.apk
+            mobile/android/app/build/outputs/bundle/**/*.aab
+            mobile/android/app/build/outputs/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Enable KVM for the emulator
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulator check (Android 14, phone)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: mobile
+          script: adb install -r android/app/build/outputs/apk/debug/app-debug.apk && node scripts/android-device-check.mjs device-check/android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-device-check, path: mobile/device-check/android }
+
+  ios:
+    name: iOS + iPadOS (Xcode simulator build, launch on iPhone and iPad)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync ios
+      - name: Xcode simulator build
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build | tail -40
+          test -d ios/build/Build/Products/Debug-iphonesimulator/App.app
+      - name: Launch on an iPhone and an iPad simulator
+        run: scripts/ios-sim-check.sh ios/build/Build/Products/Debug-iphonesimulator/App.app device-check/ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-sim-check, path: mobile/device-check/ios }
+      - name: Zip the simulator app
+        if: success()
+        run: cd ios/build/Build/Products/Debug-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/mobile/Panda-simulator.app.zip" App.app
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with: { name: ios-simulator-app, path: mobile/Panda-simulator.app.zip }

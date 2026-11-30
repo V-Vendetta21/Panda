@@ -13,7 +13,7 @@ on:
   push:
     tags: ['v*']
     branches: ['claude/panda-download-site']
-    paths-ignore: ['site/**']
+    paths-ignore: ['site/**', 'mobile/**', '.github/workflows/mobile.yml']
   workflow_dispatch:
 
 permissions:

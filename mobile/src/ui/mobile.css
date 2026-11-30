@@ -1,0 +1,636 @@
+/* Panda on phones and tablets. Builds on the desktop tokens, companion and island styles;
+   this file only adds the app frame (safe areas, tab bar / side rail), the Home card and
+   touch sizing. */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.4 var(--font);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+html {
+  --nav-h: 62px;
+  --top-h: calc(env(safe-area-inset-top) + 58px);
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+button,
+.tile,
+.btn {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  font: inherit;
+  color: inherit;
+}
+.m-loading {
+  height: 100%;
+  background: var(--paper);
+}
+
+/* ---------------------------------------------------------------- frame */
+.m-app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.m-top {
+  position: relative;
+  flex: none;
+  height: var(--top-h);
+  z-index: 30;
+}
+.m-top .island-root {
+  position: absolute;
+  inset: 0 0 auto 0;
+  padding: calc(env(safe-area-inset-top) + 10px) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.m-top .island-shell {
+  pointer-events: auto;
+  max-width: 100%;
+}
+.m-top .pill {
+  height: 38px;
+  min-width: 120px;
+  max-width: min(360px, calc(100vw - 32px));
+  font-size: 14px;
+}
+.m-top .panel {
+  width: min(460px, calc(100vw - 24px));
+  max-height: calc(100dvh - env(safe-area-inset-top) - 24px);
+  font-size: 14.5px;
+  overscroll-behavior: contain;
+}
+.m-top .island-chat .mg-chat__list {
+  max-height: 32dvh;
+}
+.m-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  border: 0;
+  padding: 0;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.m-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.m-main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px max(14px, env(safe-area-inset-right)) 24px max(14px, env(safe-area-inset-left));
+}
+.m-title {
+  margin: 6px 2px 12px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  outline: none;
+}
+.m-main > * {
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* tab bar (phones, narrow split views) */
+.m-nav {
+  flex: none;
+  display: flex;
+  justify-content: space-around;
+  gap: 2px;
+  padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  border-top: 2px solid var(--ink);
+  background: var(--paper);
+}
+.m-nav-item {
+  flex: 1;
+  max-width: 120px;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.m-nav-item[aria-current='page'] {
+  color: var(--ink);
+  background: var(--bamboo-tint);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+[data-surface='charcoal'] .m-nav-item[aria-current='page'] {
+  background: var(--paper-3);
+}
+.m-nav-item:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+/* The keyboard is up (the viewport got short): give its room to the composer. */
+@media (max-height: 430px) and (max-width: 767px) {
+  .m-app:focus-within .m-nav {
+    display: none;
+  }
+}
+
+/* side rail (iPad, wide windows) */
+@media (min-width: 768px) {
+  .m-body {
+    flex-direction: row;
+  }
+  .m-nav {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 92px;
+    padding: 12px 8px calc(12px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    border-top: 0;
+    border-right: 2px solid var(--ink);
+  }
+  .m-nav-item {
+    flex: none;
+    min-height: 64px;
+  }
+  .m-main {
+    padding: 8px max(24px, env(safe-area-inset-right)) 32px 24px;
+  }
+}
+
+/* ---------------------------------------------------------------- cards */
+.card {
+  background: var(--paper-2);
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 3px 0 var(--ink);
+  padding: 14px;
+}
+.card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.small {
+  font-size: 12.5px;
+}
+.tile {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-weight: 700;
+}
+.btn {
+  min-height: 40px;
+}
+.btn.small {
+  min-height: 34px;
+  font-size: 13px;
+}
+.icon-btn {
+  min-width: 36px;
+  min-height: 36px;
+}
+.composer-input {
+  font-size: 16px; /* 16px stops iOS zooming into the field */
+}
+/* Mobile doesn't speak replies; the desktop's spoken-reply toggle has nothing to switch. */
+.composer-tools .btn.ghost[aria-pressed] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- home */
+.home {
+  display: grid;
+  gap: 14px;
+}
+@media (min-width: 1000px) {
+  .home {
+    grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.2fr);
+    align-items: start;
+    max-width: 1100px;
+  }
+  .home .panda-card {
+    grid-row: span 2;
+  }
+}
+.quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.home-timer .timer {
+  justify-content: flex-start;
+}
+.home-chat .mg-chat__list {
+  height: auto;
+  max-height: 46dvh;
+}
+.home-chat .composer {
+  margin-top: 10px;
+}
+
+/* Panda lounging on paper */
+.panda-card {
+  position: relative;
+  min-height: 250px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 20% 10%, var(--bamboo-tint) 0 50px, transparent 51px),
+    var(--paper-2);
+}
+.paper-sheet {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 46px;
+  height: 78px;
+  background: #fffdf9;
+  border: 2px solid var(--ink);
+  border-radius: 6px 10px 8px 12px;
+  transform: rotate(-2.5deg);
+  box-shadow: 0 3px 0 var(--ink);
+}
+[data-surface='charcoal'] .paper-sheet {
+  background: #f4ede6;
+}
+.paper-sheet::before,
+.paper-sheet::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 30px;
+  height: 2px;
+  background: #d7cdc4;
+  top: 22px;
+}
+.paper-sheet::after {
+  top: 42px;
+  right: 60px;
+}
+.panda-touch {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 30px;
+  width: 132px;
+  height: 172px;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+  cursor: grab;
+  transition: transform 420ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.panda-touch[data-reaction='held'] {
+  transition: none;
+  cursor: grabbing;
+}
+.panda-touch:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 6px;
+  border-radius: 20px;
+}
+.panda-line {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.panda-body {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.panda-body path,
+.panda-body ellipse {
+  stroke: #2a2c3b;
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+}
+.panda-touch .leg path,
+.panda-touch .arm path {
+  fill: #3a3a4c;
+}
+.panda-touch .pad {
+  fill: #5b5b6e;
+  stroke-width: 0;
+}
+.panda-touch .torso {
+  fill: #f6ece5;
+}
+.panda-touch .belly {
+  fill: #fbf6f0;
+  stroke-width: 0;
+}
+.panda-head {
+  position: absolute;
+  left: 14px;
+  top: 4px;
+  width: 104px;
+  height: 90px;
+  filter: drop-shadow(0 1.5px 1.5px rgba(30, 31, 44, 0.25));
+  transform-origin: 50% 92%;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+.panda-touch .leg,
+.panda-touch .arm {
+  transform-box: fill-box;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.panda-touch .leg {
+  transform-origin: 50% 0;
+}
+.panda-touch .arm-l {
+  transform-origin: 80% 10%;
+}
+.panda-touch .arm-r {
+  transform-origin: 20% 10%;
+}
+/* lounging: one leg crossed, one arm propped behind, a slow breath */
+.panda-touch[data-reaction='lounge'] .panda-head,
+.panda-touch[data-reaction='listening'] .panda-head {
+  transform: rotate(-6deg);
+  animation: breathe 4.6s ease-in-out infinite;
+}
+.panda-touch[data-reaction='lounge'] .leg-l {
+  transform: rotate(-18deg);
+}
+.panda-touch[data-reaction='lounge'] .leg-r {
+  animation: swing 3s ease-in-out infinite;
+}
+.panda-touch[data-reaction='lounge'] .arm-r {
+  transform: rotate(-60deg);
+}
+.panda-touch[data-reaction='nod'] .panda-head {
+  animation: nod 520ms ease-in-out 1;
+}
+.panda-touch[data-reaction='pat'] .panda-head {
+  transform: rotate(8deg) translateY(4px) scaleY(0.94);
+}
+.panda-touch[data-reaction='pat'] .arm-l {
+  transform: rotate(-20deg);
+}
+.panda-touch[data-reaction='held'] .arm-l {
+  transform: rotate(150deg);
+}
+.panda-touch[data-reaction='held'] .arm-r {
+  transform: rotate(-150deg);
+}
+.panda-touch[data-reaction='held'] .leg-l {
+  transform: rotate(-12deg);
+}
+.panda-touch[data-reaction='held'] .leg-r {
+  transform: rotate(12deg);
+}
+.panda-touch[data-reaction='drop'] .panda-head {
+  transform: translateY(5px) scaleY(0.92);
+}
+.panda-touch[data-reaction='happy'] .arm-l {
+  transform: rotate(130deg);
+}
+.panda-touch[data-reaction='happy'] .arm-r {
+  transform: rotate(-130deg);
+}
+.panda-touch[data-reaction='happy'] .panda-head {
+  animation: nod 420ms ease-in-out 3;
+}
+.panda-touch[data-reaction='listening'] .arm-r {
+  transform: rotate(-110deg);
+}
+@keyframes swing {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 1.5px;
+  }
+}
+@keyframes nod {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  40% {
+    transform: rotate(-2deg) translateY(6px);
+  }
+}
+
+/* ---------------------------------------------------------------- games, notebook */
+.m-games[hidden] {
+  display: none;
+}
+.m-games .game-card {
+  min-height: 72px;
+}
+.nb-card {
+  padding: 12px;
+}
+
+/* ---------------------------------------------------------------- settings */
+.m-settings {
+  display: grid;
+  gap: 14px;
+}
+@media (min-width: 1000px) {
+  .m-settings {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    max-width: 1100px;
+  }
+}
+.set-group p {
+  margin: 4px 0 8px;
+}
+.row-toggle,
+.row-range {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  border-top: 1.5px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.row-toggle small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.row-toggle input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  width: 50px;
+  height: 30px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper-3);
+  position: relative;
+  cursor: pointer;
+  transition: background var(--pd-med);
+}
+.row-toggle input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform var(--pd-med) var(--pd-ease);
+}
+.row-toggle input:checked {
+  background: var(--bamboo);
+}
+.row-toggle input:checked::after {
+  transform: translateX(20px);
+  background: #fdfaf5;
+}
+.row-toggle input:focus-visible,
+.seg-opt input:focus-visible + span {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.row-range input {
+  flex: 1;
+  max-width: 220px;
+  accent-color: var(--bamboo);
+  min-height: 32px;
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.seg legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.seg-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.seg-opt span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--paper);
+}
+.seg-opt input:checked + span {
+  background: var(--bamboo);
+  color: #fdfaf5;
+}
+.perm {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-top: 1.5px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.perm p {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.memory-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.memory-list li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-top: 1.5px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.pending-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.pending-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- reduced motion */
+[data-motion='reduced'] *,
+[data-motion='reduced'] *::before,
+[data-motion='reduced'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']):not([data-motion='subtle']) * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* No hardware keyboard shortcuts to advertise on a touch screen. */
+.nb-card .keys {
+  display: none;
+}
+@media (min-width: 1000px) {
+  .m-main > * {
+    max-width: 1100px;
+  }
+}
