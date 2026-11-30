@@ -141,6 +141,17 @@ The download site lives in [`site/`](site/README.md), in React and TypeScript wi
 cd site && npm ci && npm run dev
 ```
 
+## Mobile (Android, iPhone and iPad)
+
+Panda for phones and tablets lives in [`mobile/`](mobile/README.md), a Capacitor app that reuses
+the desktop's Island, chat, games and Notebook components. It's in development: it builds with
+Gradle and Xcode and is checked on the Android emulator and the iOS simulators
+(`.github/workflows/mobile.yml`). It isn't on any store yet.
+
+```bash
+cd mobile && npm ci && npm run android:debug
+```
+
 ## macOS notes
 
 On macOS Panda has no Dock icon; it lives in the menu bar. The talk shortcut is ⌃⌥Space. Keys go in
