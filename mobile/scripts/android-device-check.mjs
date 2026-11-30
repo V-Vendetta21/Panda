@@ -107,6 +107,7 @@ await shot('08-resume')
 
 // Voice with the microphone denied: a clear message, typing still works.
 await p.click('.m-nav-item:has-text("Home")')
+await p.locator('.home .btn.talk').scrollIntoViewIfNeeded()
 const talk = await p.locator('.home .btn.talk').boundingBox()
 await p.mouse.move(talk.x + 20, talk.y + 10)
 await p.mouse.down()

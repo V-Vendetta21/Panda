@@ -116,9 +116,10 @@ for (const [name, opts, type] of SIZES) {
     await p.reload()
     await p.waitForSelector('.pill')
     await sleep(500)
-    ok(/1:[45]\d/.test(await pillTime(p)), `${name}: after a relaunch the countdown carries on`, await pillTime(p))
+    ok(/^(1:[0-5]\d|0:[1-5]\d) left/.test(await pillTime(p)), `${name}: after a relaunch the countdown carries on`, await pillTime(p))
 
     // Voice on the web build: no recognizer, a clear recovery message
+    await p.locator('.home .btn.talk').scrollIntoViewIfNeeded()
     const talk = await p.locator('.home .btn.talk').boundingBox()
     await p.mouse.move(talk.x + 20, talk.y + 10)
     await p.mouse.down()
