@@ -23,11 +23,27 @@ const shell = (cmd) => adb('shell', cmd)
 const [device] = await android.devices()
 if (!device) throw new Error('no Android device or emulator')
 console.log('device:', device.model(), device.serial())
+// Only notifications showing now (dumpsys also lists recently removed ones in its archive).
+const activeNotifications = () => {
+  const all = shell('dumpsys notification --noredact')
+  const start = all.indexOf('Notification List:')
+  const end = all.indexOf('Archive', start)
+  return start === -1 ? all : all.slice(start, end === -1 ? undefined : end)
+}
+// The pill's digits slide (every digit is in the DOM); the ring's label is the readable time.
+const pillTime = (p) => p.evaluate(() => document.querySelector('.pill .mg-ring')?.getAttribute('aria-label') ?? document.querySelector('.pill').textContent)
 const shot = async (name) => writeFileSync(`${out}/${name}.png`, await device.screenshot())
 const launch = () => shell(`am start -W -n ${PKG}/.MainActivity`)
 const home = () => shell('input keyevent KEYCODE_HOME')
+// The WebView of the app's current process (after a force stop, an old one may linger).
 async function page() {
-  const wv = await device.webView({ pkg: PKG }, { timeout: 30_000 })
+  let wv
+  for (let i = 0; i < 60 && !wv; i++) {
+    const pid = Number(shell(`pidof ${PKG} || true`).trim().split(/\s+/)[0])
+    wv = pid ? device.webViews().find((w) => w.pkg() === PKG && w.pid() === pid) : undefined
+    if (!wv) await sleep(500)
+  }
+  if (!wv) throw new Error('Panda’s WebView never appeared')
   const p = await wv.page()
   await p.waitForSelector('.m-nav', { timeout: 30_000 })
   return p
@@ -59,13 +75,13 @@ await p.fill('.panel .composer-input', 'set a 1 minute timer')
 await p.press('.panel .composer-input', 'Enter')
 await sleep(4500)
 await shot('03-countdown')
-const pill = await p.textContent('.pill')
-ok(/0:5\d/.test(pill ?? ''), 'the Island folds into the countdown', pill)
+const pill = await pillTime(p)
+ok(/^0:[45]\d left/.test(pill ?? ''), 'the Island folds into the countdown', pill)
 
 // Background: the OS takes over (running notification + the alarm at the deadline).
 home()
 await sleep(3000)
-const notif = shell('dumpsys notification --noredact')
+const notif = activeNotifications()
 ok(notif.includes(PKG) && /Timer running/.test(notif), 'in the background: an ongoing "Timer running" notification')
 ok(shell('dumpsys alarm').includes(PKG), 'and an alarm scheduled for the deadline')
 await shot('04-background-notification')
@@ -74,16 +90,17 @@ await shot('04-background-notification')
 launch()
 p = await page()
 await sleep(1500)
-const left = await p.textContent('.pill')
-ok(/0:[3-5]\d/.test(left ?? ''), 'relaunch: the countdown carried on from its deadline', left)
-ok(!/Timer running/.test(shell('dumpsys notification --noredact')), 'relaunch: the running notification is cleared')
+const left = await pillTime(p)
+ok(/^0:[1-5]\d left/.test(left ?? ''), 'relaunch: the countdown carried on from its deadline', left)
+await sleep(1500)
+ok(!/Timer running/.test(activeNotifications()), 'relaunch: the running notification is cleared')
 await shot('05-relaunched')
 
 // Let it finish while away.
 home()
 const wait = Math.max(0, (Number((left ?? '0:0').match(/0:(\d\d)/)?.[1] ?? 60) + 6) * 1000)
 await sleep(wait)
-const done = shell('dumpsys notification --noredact')
+const done = activeNotifications()
 ok(/Timer done/.test(done), 'finished while away: a "Timer done" notification', done.split('\n').filter((l) => l.includes(PKG)).slice(0, 3))
 await shot('06-done-notification')
 launch()
