@@ -22,7 +22,7 @@ const LINES: Record<Reaction, string> = {
 export function PandaCard({ motion, cue, listening }: { motion: EffectiveMotion; cue: { kind: 'nod' | 'happy'; at: number } | null; listening: boolean }) {
   const [reaction, setReaction] = useState<Reaction>('lounge')
   const [offset, setOffset] = useState({ x: 0, y: 0 })
-  const gesture = useRef<{ id: number; x: number; y: number; moved: number; strokes: number; lastDir: number; dragging: boolean; at: number } | null>(null)
+  const gesture = useRef<{ id: number; x: number; y: number; lastX: number; moved: number; strokes: number; lastDir: number; dragging: boolean; at: number } | null>(null)
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reduced = motion === 'reduced'
 
@@ -42,7 +42,7 @@ export function PandaCard({ motion, cue, listening }: { motion: EffectiveMotion;
     } catch {
       /* a pointer that already ended */
     }
-    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, strokes: 0, lastDir: 0, dragging: false, at: Date.now() }
+    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, moved: 0, strokes: 0, lastDir: 0, dragging: false, at: Date.now() }
   }
   const move = (e: PointerEvent<HTMLButtonElement>) => {
     const g = gesture.current
@@ -61,8 +61,12 @@ export function PandaCard({ motion, cue, listening }: { motion: EffectiveMotion;
       setOffset({ x: clamp(dx, 90), y: clamp(dy, 120) })
       return
     }
-    const dir = Math.sign(e.movementX || 0)
-    if (dir && dir !== g.lastDir && Math.abs(dx) > 6) {
+    // Direction from the pointer's own positions (WebKit leaves movementX at 0 on pointer events).
+    const step = e.clientX - g.lastX
+    if (Math.abs(step) < 3) return
+    g.lastX = e.clientX
+    const dir = Math.sign(step)
+    if (dir !== g.lastDir && Math.abs(dx) > 6) {
       g.lastDir = dir
       g.strokes++
       if (g.strokes >= 2 && reaction !== 'pat') {

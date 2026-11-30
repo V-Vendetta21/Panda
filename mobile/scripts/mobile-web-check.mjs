@@ -124,7 +124,8 @@ for (const [name, opts, type] of SIZES) {
     await p.mouse.down()
     await sleep(600)
     await p.mouse.up()
-    const toast = await p.evaluate(() => [...document.querySelectorAll('.mg-toasts__toast')].map((t) => t.textContent).join(' | '))
+    await sleep(400)
+    const toast = await p.evaluate(() => [...document.querySelectorAll('.mg-toasts__toast')].map((t) => t.textContent).join(' | ') || `none; visibility=${document.visibilityState}; pill=${document.querySelector('.pill')?.textContent}`)
     ok(/isn’t available|Type/i.test(toast), `${name}: without a recognizer, Panda says so and offers typing`, toast)
 
     // Games: Pawprint opens, a hidden page pauses it
