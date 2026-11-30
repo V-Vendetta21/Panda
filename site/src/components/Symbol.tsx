@@ -200,6 +200,12 @@ const S: Record<string, ReactNode> = {
       <path d="M9 20h6M12 16v4" />
     </>
   ),
+  phone: (
+    <>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.4" />
+      <path d="M10.5 5h3M11 18.5h2" />
+    </>
+  ),
   laptop: (
     <>
       <rect x="5" y="5.5" width="14" height="9.5" rx="1.6" />

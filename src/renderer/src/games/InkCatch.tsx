@@ -6,7 +6,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { makeRun, nextDrop, pressLane, startInk, tick, untimedPanda, untimedPress, type Drop, type InkState } from '../../../shared/games/ink-catch.ts'
 import { seeded } from '../../../shared/games/rng.ts'
 import { Sym } from '../symbols/Symbol.tsx'
-import { GameFrame, numberKey, Portrait, useGameClock, type GameProps, type Mood } from './Frame.tsx'
+import { GameFrame, numberKey, pickHint, Portrait, useGameClock, type GameProps, type Mood } from './Frame.tsx'
 import { games, useSession } from './session.ts'
 import { sounds } from './sound.ts'
 
@@ -159,7 +159,7 @@ export function InkCatch({ settings, motion, active }: GameProps) {
     <GameFrame
       title="Ink Catch"
       symbol="inkCatch"
-      instruction={untimed ? 'Each drop waits in its lane. Brush drops are yours: click the lane or press 1, 2 or 3.' : 'Brush drops are yours: click the lane or press 1, 2 or 3 as the drop reaches the line. Paw drops are Panda’s.'}
+      instruction={untimed ? `Each drop waits in its lane. Brush drops are yours: ${pickHint('click the lane', '1, 2 or 3', 'tap the lane')}.` : `Brush drops are yours: ${pickHint('click the lane', '1, 2 or 3', 'tap the lane')} as the drop reaches the line. Paw drops are Panda’s.`}
       settings={settings}
       session={session}
       game="ink"

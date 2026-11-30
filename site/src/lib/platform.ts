@@ -26,3 +26,12 @@ export async function detectMacArch(): Promise<'arm64' | 'x64' | null> {
   }
   return null
 }
+
+/** The visitor's phone or tablet OS, for pointing them at the Mobile area. */
+export function detectMobileOs(): 'android' | 'ios' | null {
+  if (typeof navigator === 'undefined') return null
+  const ua = navigator.userAgent.toLowerCase()
+  if (ua.includes('android')) return 'android'
+  if (/iphone|ipad|ipod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios'
+  return null
+}

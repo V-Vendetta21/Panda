@@ -144,3 +144,11 @@ export function numberKey(e: { key: string }, n: number): number | null {
   const k = Number(e.key)
   return Number.isInteger(k) && k >= 1 && k <= n ? k - 1 : null
 }
+
+/** A touch-first screen (phones, tablets): game copy says "tap" and leaves out key hints. */
+export const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches
+
+/** "click it or press 1, 2 or 3" on a computer, "tap it" on a touch screen. */
+export function pickHint(click: string, keys: string, tap: string): string {
+  return TOUCH ? tap : `${click} or press ${keys}`
+}

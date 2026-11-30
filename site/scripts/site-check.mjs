@@ -147,6 +147,24 @@ const topOf = (p, sel) => p.evaluate((s) => Math.round(document.querySelector(s)
   const demo = await p.evaluate(() => ({ pill: document.querySelector('.demo-pill')?.textContent, ring: !!document.querySelector('.demo-pill .mg-ring'), now: document.querySelector('.demo-pill .mg-ring')?.getAttribute('aria-valuenow') }))
   ok(/0:5\d/.test(demo.pill) && demo.ring, 'Island demo: a timer folds into a countdown pill with the Progress Ring', demo)
 
+  // Mobile area: nav link, both platform cards, honest status, no unverified install links
+  await p.click('.nav-links a[href="#mobile"]')
+  await sleep(1600)
+  ok((await p.evaluate(() => location.hash)) === '#mobile' && Math.abs((await topOf(p, '#mobile')) - 68) < 30, 'Mobile nav link lands on the Mobile section', await topOf(p, '#mobile'))
+  const mob = await p.evaluate(() => [...document.querySelectorAll('.mobile-card')].map((c) => ({
+    title: c.querySelector('h3')?.textContent?.trim(),
+    status: c.querySelector('.status-pill')?.textContent,
+    os: c.querySelector('header p')?.textContent,
+    links: [...c.querySelectorAll('a.btn')].map((a) => a.href)
+  })))
+  ok(mob.length === 2 && mob[0].title === 'Android' && mob[1].title === 'iPhone & iPad', 'Android and iPhone & iPad cards', mob)
+  ok(mob.every((m) => /Android \d|iOS \d/.test(m.os ?? '')), 'each card names its supported OS versions', mob.map((m) => m.os))
+  ok(mob.every((m) => m.links.length > 0 || /In development|Private beta/.test(m.status ?? '')), 'each card shows a verified install link or a plain status', mob)
+  ok(mob.every((m) => m.links.every((h) => /^https:\/\/(play\.google\.com|apps\.apple\.com|testflight\.apple\.com|github\.com\/V-Vendetta21\/Panda\/releases\/download\/)/.test(h))), 'mobile install links only go to stores, TestFlight or the GitHub release', mob.flatMap((m) => m.links))
+  ok((await p.locator('#mobile .phone img').count()) >= 2, 'phone preview made of real app screenshots')
+  ok((await p.locator('.os-tabs [role=tab]:has-text("macOS")').count()) === 1 && (await p.locator('#mobile >> text=macOS').count()) === 0, 'macOS stays in the desktop downloads')
+  await p.screenshot({ path: `${out}/mobile-section.png` })
+
   // Release notes links
   const links = await p.evaluate(() => [...document.querySelectorAll('.notes-links a')].map((a) => a.href))
   ok(links.some((h) => h.includes('/issues')) && links.some((h) => h === 'https://github.com/V-Vendetta21/Panda'), 'release notes link to source and issues', links)
@@ -165,6 +183,18 @@ const topOf = (p, sel) => p.evaluate((s) => Math.round(document.querySelector(s)
   const b = await p.evaluate(() => ({ bottom: document.querySelector('.hero-actions .btn.primary').getBoundingClientRect().bottom, h: innerHeight }))
   ok(b.bottom < b.h, 'Download Panda is in the first viewport (phone)', b)
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal scrolling on a phone')
+  const cta = await p.evaluate(() => {
+    const a = document.querySelector('.hero-actions .mobile-cta')
+    return a ? { text: a.textContent, bottom: a.getBoundingClientRect().bottom, h: innerHeight } : null
+  })
+  ok(cta && /iPhone & iPad/.test(cta.text) && cta.bottom < cta.h * 1.15, 'on a phone, a Mobile link sits right by the primary download', cta)
+  await p.tap('.hero-actions .mobile-cta')
+  await sleep(1500)
+  ok(Math.abs((await topOf(p, '#mobile')) - 68) < 40, 'and it lands on the Mobile section', await topOf(p, '#mobile'))
+  ok((await p.locator('.mobile-card').count()) === 2, 'both platform cards on a phone')
+  await p.screenshot({ path: `${out}/phone-mobile.png` })
+  await p.goto(url)
+  await sleep(600)
   // touch scroll
   const before = await scrollY(p)
   // A finger swipe (raw touch events): native touch scrolling, Lenis leaves touch alone.
@@ -189,6 +219,8 @@ const topOf = (p, sel) => p.evaluate((s) => Math.round(document.querySelector(s)
   await p.click('.header-cta')
   await sleep(300)
   ok(Math.abs((await topOf(p, '#download')) - 68) < 30, 'Reduced Motion: Download jumps straight there')
+  const phones = await p.evaluate(() => document.querySelectorAll('#mobile .phone-pair img').length)
+  ok(phones === 2, 'Reduced Motion: the phone preview is two still screenshots (pill, then countdown)', phones)
   const running = await p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)
   ok(running === 0, 'Reduced Motion: nothing animating', running)
   await p.close()

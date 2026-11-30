@@ -6,7 +6,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { EXCHANGES_TO_WIN, pandaAdds, press, replay, STAMP_LABEL, STAMPS, startPaw, stepMs, toPlayer, type PawState, type Stamp } from '../../../shared/games/pawprint.ts'
 import { seeded } from '../../../shared/games/rng.ts'
 import { Sym } from '../symbols/Symbol.tsx'
-import { GameFrame, numberKey, Portrait, useGameClock, type GameProps, type Mood } from './Frame.tsx'
+import { GameFrame, numberKey, pickHint, Portrait, useGameClock, type GameProps, type Mood } from './Frame.tsx'
 import { games, useSession } from './session.ts'
 import { sounds, type Cue } from './sound.ts'
 
@@ -126,7 +126,7 @@ export function Pawprint({ settings, motion, active }: GameProps) {
     <GameFrame
       title="Pawprint Pattern"
       symbol="pawprint"
-      instruction="Panda taps stamps. Repeat the trail, then add one. Click the stamps or press 1 to 4."
+      instruction={`Panda taps stamps. Repeat the trail, then add one. ${pickHint('Click the stamps', '1 to 4', 'Tap the stamps')}.`}
       settings={settings}
       session={session}
       game="paw"

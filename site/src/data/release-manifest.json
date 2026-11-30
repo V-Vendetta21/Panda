@@ -10,8 +10,37 @@
   "sourceUrl": "https://github.com/V-Vendetta21/Panda",
   "issuesUrl": "https://github.com/V-Vendetta21/Panda/issues",
   "platforms": {
-    "windows": { "status": "pending", "note": "Waiting for the first verified release.", "builds": [] },
-    "mac": { "status": "pending", "note": "Waiting for the first verified release.", "builds": [] },
-    "linux": { "status": "pending", "note": "Waiting for the first verified release.", "builds": [] }
+    "windows": {
+      "status": "pending",
+      "note": "Waiting for the first verified release.",
+      "builds": []
+    },
+    "mac": {
+      "status": "pending",
+      "note": "Waiting for the first verified release.",
+      "builds": []
+    },
+    "linux": {
+      "status": "pending",
+      "note": "Waiting for the first verified release.",
+      "builds": []
+    }
+  },
+  "mobile": {
+    "version": "0.4.0",
+    "android": {
+      "status": "in-development",
+      "minOs": "Android 7.0 or later",
+      "devices": "Phones and tablets",
+      "note": "Builds with Gradle and runs on the Android emulator. Not on Google Play yet, and there is no signed APK to download.",
+      "links": []
+    },
+    "ios": {
+      "status": "in-development",
+      "minOs": "iOS 15 and iPadOS 15 or later",
+      "devices": "iPhone and iPad",
+      "note": "Builds with Xcode and runs in the iPhone and iPad simulators. Not on the App Store or TestFlight yet.",
+      "links": []
+    }
   }
 }

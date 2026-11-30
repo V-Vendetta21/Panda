@@ -5,7 +5,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { describeTile, FEATURE_LABEL, FEATURES, generateRound, judge, ROUNDS, type BluffRound, type Hint, type Tile } from '../../../shared/games/bamboo-bluff.ts'
 import { seeded } from '../../../shared/games/rng.ts'
 import { Sym } from '../symbols/Symbol.tsx'
-import { GameFrame, numberKey, Portrait, useGameClock, type GameProps, type Mood } from './Frame.tsx'
+import { GameFrame, numberKey, pickHint, Portrait, TOUCH, useGameClock, type GameProps, type Mood } from './Frame.tsx'
 import { games, useSession } from './session.ts'
 import { sounds } from './sound.ts'
 
@@ -143,7 +143,7 @@ export function BambooBluff({ settings, motion, active }: GameProps) {
     <GameFrame
       title="Bamboo Bluff"
       symbol="bambooBluff"
-      instruction="Panda hides a bamboo shoot under one tile and gives two hints. Pick a tile: click it or press 1, 2 or 3."
+      instruction={`Panda hides a bamboo shoot under one tile and gives two hints. Pick a tile: ${pickHint('click it', '1, 2 or 3', 'tap it')}.`}
       settings={settings}
       session={session}
       game="bluff"
@@ -156,7 +156,7 @@ export function BambooBluff({ settings, motion, active }: GameProps) {
           <span className="hint-chip">Hint 2: {r.hints[1].text}</span>
         ) : (
           <button className="btn small ghost" onClick={() => games.update<Bluff>('bluff', (s) => ({ ...s, clock: s.state.hint2At }))}>
-            Next hint (H)
+            {TOUCH ? 'Next hint' : 'Next hint (H)'}
           </button>
         )}
       </p>

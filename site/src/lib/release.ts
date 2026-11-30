@@ -38,6 +38,52 @@ export interface Manifest {
   sourceUrl: string
   issuesUrl: string
   platforms: Record<PlatformId, Platform>
+  mobile?: MobileRelease
+}
+
+// ---------------------------------------------------------------- mobile
+
+export type MobileId = 'android' | 'ios'
+/** "available" and "public-beta" need at least one verified link before an install button shows. */
+export type MobileStatus = 'available' | 'public-beta' | 'private-beta' | 'in-development'
+
+export interface MobileLink {
+  kind: 'play' | 'apk' | 'app-store' | 'testflight'
+  label: string
+  url: string
+  /** Opened from a signed-out session and confirmed to install. Unverified links never render. */
+  verified: boolean
+  version?: string
+  sha256?: string
+  size?: number
+}
+
+export interface MobilePlatform {
+  status: MobileStatus
+  minOs: string
+  devices: string
+  note?: string
+  links: MobileLink[]
+}
+
+export interface MobileRelease {
+  version: string
+  android: MobilePlatform
+  ios: MobilePlatform
+}
+
+export const MOBILE_NAME: Record<MobileId, string> = { android: 'Android', ios: 'iPhone & iPad' }
+export const MOBILE_STATUS: Record<MobileStatus, string> = {
+  available: 'Available',
+  'public-beta': 'Public beta',
+  'private-beta': 'Private beta',
+  'in-development': 'In development'
+}
+
+/** Links that may become install buttons: verified, https, and the platform is open to the public. */
+export function installLinks(p: MobilePlatform): MobileLink[] {
+  if (p.status !== 'available' && p.status !== 'public-beta') return []
+  return p.links.filter((l) => l.verified && l.url.startsWith('https://'))
 }
 
 export const manifest = manifestJson as Manifest

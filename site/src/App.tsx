@@ -5,11 +5,12 @@ import { DesktopPreview } from './components/DesktopPreview.tsx'
 import { IslandDemo } from './components/IslandDemo.tsx'
 import { StaticStory } from './components/StaticStory.tsx'
 import { Download } from './components/Download.tsx'
+import { Mobile } from './components/Mobile.tsx'
 import { Sym } from './components/Symbol.tsx'
 import { RELEASE_HIGHLIGHTS } from './data/release-notes.ts'
 import { ExpandableCard } from './layerwake/expandable-card.tsx'
-import { detectPlatform } from './lib/platform.ts'
-import { formatDate, manifest, PLATFORM_NAME } from './lib/release.ts'
+import { detectMobileOs, detectPlatform } from './lib/platform.ts'
+import { formatDate, manifest, MOBILE_NAME, PLATFORM_NAME } from './lib/release.ts'
 import { startSmoothScroll } from './lib/smooth-scroll.ts'
 import { useReducedMotion } from './lib/use-reduced.ts'
 
@@ -19,6 +20,7 @@ const ScrollStory = lazy(() => import('./components/ScrollStory.tsx'))
 export function App() {
   const reduced = useReducedMotion()
   const [platform] = useState(detectPlatform)
+  const [mobileOs] = useState(detectMobileOs)
   useEffect(() => startSmoothScroll(reduced), [reduced])
 
   const cta = platform ? `Download for ${PLATFORM_NAME[platform]}` : 'Download Panda'
@@ -35,6 +37,7 @@ export function App() {
           <div className="nav-links">
             <a href="#see-panda">See Panda</a>
             <a href="#download">Download</a>
+            <a href="#mobile">Mobile</a>
             <a href="#release-notes">Release notes</a>
           </div>
           <a className="btn primary small header-cta" href="#download">
@@ -56,6 +59,11 @@ export function App() {
               <a className="btn primary big" href="#download">
                 <Sym name="download" size={20} /> {cta}
               </a>
+              {mobileOs && manifest.mobile && (
+                <a className="btn big mobile-cta" href="#mobile">
+                  <Sym name="phone" size={20} /> Panda for {MOBILE_NAME[mobileOs]}
+                </a>
+              )}
               <a className="btn big ghost" href="#see-panda">
                 <Sym name="play" size={18} /> See Panda in action
               </a>
@@ -126,6 +134,8 @@ export function App() {
 
         <Download detected={platform} />
 
+        <Mobile reduced={reduced} />
+
         <section id="release-notes" className="section notes" aria-labelledby="notes-title">
           <div className="section-head">
             <h2 id="notes-title">Release notes</h2>
@@ -171,6 +181,12 @@ export function App() {
                   {manifest.platforms[id].note ? `. ${manifest.platforms[id].note}` : '.'}
                 </li>
               ))}
+              {manifest.mobile &&
+                (['android', 'ios'] as const).map((id) => (
+                  <li key={id}>
+                    <strong>{MOBILE_NAME[id]}:</strong> {manifest.mobile![id].status.replace('-', ' ')}. {manifest.mobile![id].note}
+                  </li>
+                ))}
               <li>
                 <strong>Perching</strong> works on Windows and on Linux under X11 (and XWayland apps). On macOS Panda stays on the desktop.
               </li>
@@ -183,7 +199,7 @@ export function App() {
         <img src={stickerSrc} alt="" width={36} height={33} />
         <p>
           Panda {manifest.version} ·{' '}
-          <a href={manifest.sourceUrl}>GitHub</a> · <a href={manifest.issuesUrl}>Issues</a> · <a href="#download">Download</a>
+          <a href={manifest.sourceUrl}>GitHub</a> · <a href={manifest.issuesUrl}>Issues</a> · <a href="#download">Download</a> · <a href="#mobile">Mobile</a>
         </p>
       </footer>
     </>

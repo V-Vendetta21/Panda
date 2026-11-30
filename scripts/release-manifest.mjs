@@ -104,6 +104,15 @@ for (const [id, p] of Object.entries(platforms)) {
   if (s.testing) p.testing = s.testing
 }
 
+// The mobile section isn't part of a desktop GitHub release: it's kept by hand in the site's
+// manifest (store, TestFlight and signed-APK links go in only once verified) and carried over.
+let mobile
+try {
+  mobile = JSON.parse(readFileSync(opt('mobile-from', 'site/src/data/release-manifest.json'), 'utf8')).mobile
+} catch {
+  mobile = undefined
+}
+
 const manifest = {
   schema: 1,
   name: 'Panda',
@@ -116,7 +125,8 @@ const manifest = {
   checksumsUrl: sumsAsset?.url ?? null,
   sourceUrl: `https://github.com/${repo}`,
   issuesUrl: `https://github.com/${repo}/issues`,
-  platforms
+  platforms,
+  ...(mobile ? { mobile } : {})
 }
 const missing = Object.values(platforms).flatMap((p) => p.builds).filter((b) => !b.sha256)
 if (missing.length) console.warn(`warning: no checksum for ${missing.map((b) => b.file).join(', ')}`)
