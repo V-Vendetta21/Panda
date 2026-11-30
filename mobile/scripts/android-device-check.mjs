@@ -23,12 +23,17 @@ const shell = (cmd) => adb('shell', cmd)
 const [device] = await android.devices()
 if (!device) throw new Error('no Android device or emulator')
 console.log('device:', device.model(), device.serial())
-// Only notifications showing now (dumpsys also lists recently removed ones in its archive).
+// Panda's notifications showing now: active entries are NotificationRecords (the archive of
+// removed ones prints differently). The raw dump is saved next to the screenshots.
+let dumps = 0
 const activeNotifications = () => {
   const all = shell('dumpsys notification --noredact')
-  const start = all.indexOf('Notification List:')
-  const end = all.indexOf('Archive', start)
-  return start === -1 ? all : all.slice(start, end === -1 ? undefined : end)
+  writeFileSync(`${out}/dumpsys-notification-${++dumps}.txt`, all)
+  return all.split('NotificationRecord(').slice(1).filter((b) => b.includes(`pkg=${PKG}`)).join('\n')
+}
+const until = async (check, ms = 15_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) if (await check()) return true
+  return !!(await check())
 }
 // The pill's digits slide (every digit is in the DOM); the ring's label is the readable time.
 const pillTime = (p) => p.evaluate(() => document.querySelector('.pill .mg-ring')?.getAttribute('aria-label') ?? document.querySelector('.pill').textContent)
@@ -80,10 +85,9 @@ ok(/^0:[45]\d left/.test(pill ?? ''), 'the Island folds into the countdown', pil
 
 // Background: the OS takes over (running notification + the alarm at the deadline).
 home()
-await sleep(3000)
-const notif = activeNotifications()
-ok(notif.includes(PKG) && /Timer running/.test(notif), 'in the background: an ongoing "Timer running" notification')
-ok(shell('dumpsys alarm').includes(PKG), 'and an alarm scheduled for the deadline')
+ok(await until(() => /Timer running/.test(activeNotifications())), 'in the background: an ongoing "Timer running" notification')
+ok(await until(() => shell('dumpsys alarm').includes(PKG)), 'and an alarm scheduled for the deadline')
+writeFileSync(`${out}/dumpsys-alarm.txt`, shell('dumpsys alarm'))
 await shot('04-background-notification')
 
 // Relaunch: countdown still right; the OS notifications are withdrawn while Panda is open.
@@ -92,16 +96,14 @@ p = await page()
 await sleep(1500)
 const left = await pillTime(p)
 ok(/^0:[1-5]\d left/.test(left ?? ''), 'relaunch: the countdown carried on from its deadline', left)
-await sleep(1500)
-ok(!/Timer running/.test(activeNotifications()), 'relaunch: the running notification is cleared')
+ok(await until(() => !/Timer running/.test(activeNotifications())), 'relaunch: the running notification is cleared')
 await shot('05-relaunched')
 
 // Let it finish while away.
 home()
 const wait = Math.max(0, (Number((left ?? '0:0').match(/0:(\d\d)/)?.[1] ?? 60) + 6) * 1000)
 await sleep(wait)
-const done = activeNotifications()
-ok(/Timer done/.test(done), 'finished while away: a "Timer done" notification', done.split('\n').filter((l) => l.includes(PKG)).slice(0, 3))
+ok(await until(() => /Timer done/.test(activeNotifications())), 'finished while away: a "Timer done" notification')
 await shot('06-done-notification')
 launch()
 p = await page()
@@ -115,11 +117,10 @@ await p.click('.game-card:has-text("Ink Catch") button')
 await sleep(1500)
 await shot('07-ink-catch')
 home()
-await sleep(1500)
+await sleep(3000)
 launch()
 p = await page()
-await sleep(1000)
-ok(await p.isVisible('text=Resume'), 'a round in progress pauses in the background and offers Resume')
+ok(await until(() => p.isVisible('text=Resume'), 8000), 'a round in progress pauses in the background and offers Resume')
 await shot('08-resume')
 
 // Voice with the microphone denied: a clear message, typing still works.
