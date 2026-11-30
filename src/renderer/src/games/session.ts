@@ -54,6 +54,23 @@ export const games = {
       emit()
     }
   },
+  /** A plain-data copy (game states are JSON), for apps that can be stopped in the background. */
+  save(): string {
+    return JSON.stringify(store)
+  },
+  /** Bring back saved rounds, every one paused so it's offered with Resume. */
+  restore(json: string | null) {
+    if (!json) return
+    try {
+      const saved = JSON.parse(json) as Store
+      const sessions: Store['sessions'] = {}
+      for (const [k, v] of Object.entries(saved.sessions ?? {})) if (v && ['bluff', 'paw', 'ink'].includes(k)) sessions[k as GameId] = { ...v, paused: true }
+      store = { active: saved.active && sessions[saved.active] ? saved.active : null, sessions }
+      emit()
+    } catch {
+      /* unreadable: start fresh */
+    }
+  },
   quit(game: GameId) {
     const sessions = { ...store.sessions }
     delete sessions[game]

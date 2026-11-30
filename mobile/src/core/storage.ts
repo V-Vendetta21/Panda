@@ -25,3 +25,22 @@ export function saveState(state: PersistedState): Promise<void> {
   queue = next.catch(() => {})
   return next
 }
+
+/** The UI's own resumable bits (open tab, paused game rounds), for when Android or iOS stops
+ *  Panda in the background and it relaunches fresh. */
+const UI_KEY = 'panda-ui-v1'
+export async function loadUi(): Promise<{ tab?: string; games?: string } | null> {
+  try {
+    const { value } = await Preferences.get({ key: UI_KEY })
+    return value ? JSON.parse(value) : null
+  } catch {
+    return null
+  }
+}
+export async function saveUi(ui: { tab: string; games: string }): Promise<void> {
+  try {
+    await Preferences.set({ key: UI_KEY, value: JSON.stringify(ui) })
+  } catch {
+    /* best effort */
+  }
+}

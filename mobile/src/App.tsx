@@ -18,6 +18,7 @@ import { Sym } from '../../src/renderer/src/symbols/Symbol.tsx'
 import { panda } from './bridge.ts'
 import type { Tab } from './core/companion.ts'
 import { onAppState, onBackButton } from './core/lifecycle.ts'
+import { loadUi, saveUi } from './core/storage.ts'
 import { onTimerNotificationTap } from './core/notify.ts'
 import { PandaCard } from './ui/PandaCard.tsx'
 import { SettingsView } from './ui/SettingsView.tsx'
@@ -126,12 +127,19 @@ export function App() {
       setCue({ kind, at: Date.now() })
       if (native && kind === 'happy') void Haptics.notification({ type: NotificationType.Success }).catch(() => {})
     }
+    // After a restart in the background, come back to the same tab and the paused round.
+    void loadUi().then((ui) => {
+      if (!ui) return
+      games.restore(ui.games ?? null)
+      if (ui.tab === 'games' || ui.tab === 'notebook' || ui.tab === 'settings') setTab(ui.tab)
+    })
     const offState = onAppState((active) => {
       panda.setActive(active)
       setAppActive(active)
       if (!active) {
         games.pauseAll()
         sounds.stopAll()
+        void saveUi({ tab: stateRef.current.tab, games: games.save() })
       }
     })
     const offBack = onBackButton(() => {

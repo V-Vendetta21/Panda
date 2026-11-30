@@ -146,6 +146,11 @@ for (const [name, opts, type] of SIZES) {
     })
     await sleep(500)
     ok(await p.isVisible('text=Resume'), `${name}: backgrounding pauses the round and offers Resume`)
+    // The OS stops Panda in the background: a fresh start comes back to the paused round.
+    await p.reload()
+    await p.waitForSelector('.m-nav')
+    await sleep(800)
+    ok((await p.getAttribute('.m-nav-item[aria-current=page]', 'aria-current')) === 'page' && (await p.textContent('.m-nav-item[aria-current=page]')) === 'Games' && (await p.isVisible('text=Resume')), `${name}: after a restart, back on Games with the round offering Resume`)
   }
 
   for (const t of ['Notebook', 'Settings']) {
