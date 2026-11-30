@@ -32,10 +32,11 @@ for KIND in "iPhone" "iPad"; do
   xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
   sleep 3
   xcrun simctl io "$UDID" screenshot "$OUT/$KIND-2-background.png" >/dev/null
-  xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null
+  # Simulator apps are host processes: `simctl launch` prints "<bundle>: <pid>".
+  PID=$(xcrun simctl launch "$UDID" "$BUNDLE" | awk '{print $NF}')
   sleep 4
   xcrun simctl io "$UDID" screenshot "$OUT/$KIND-3-relaunch.png" >/dev/null
-  if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE"; then ok "$NAME: still running after background and relaunch"; else bad "$NAME: not running after relaunch"; fi
+  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then ok "$NAME: still running after background and relaunch (pid $PID)"; else bad "$NAME: not running after relaunch (pid ${PID:-none})"; fi
   # The screenshot isn't blank: a rendered Panda screen compresses far worse than a flat one.
   size=$(stat -f%z "$OUT/$KIND-3-relaunch.png" 2>/dev/null || stat -c%s "$OUT/$KIND-3-relaunch.png")
   [ "${size:-0}" -gt 150000 ] && ok "$NAME: the app renders (${size}-byte screenshot)" || bad "$NAME: screen looks blank (${size}-byte screenshot)"
