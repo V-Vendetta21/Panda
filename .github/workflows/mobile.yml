@@ -61,7 +61,8 @@ jobs:
       - run: npx cap sync android
       - name: Gradle debug APK
         working-directory: mobile/android
-        run: ./gradlew assembleDebug --no-daemon
+        # Maven Central sometimes answers 429 (rate limit): retry with backoff.
+        run: for i in 1 2 3; do ./gradlew assembleDebug --no-daemon && exit 0; sleep $((i * 45)); done; exit 1
       - name: Release signing key (if configured)
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -73,7 +74,7 @@ jobs:
           PANDA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           PANDA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           PANDA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease assembleRelease --no-daemon
+        run: for i in 1 2 3; do ./gradlew bundleRelease assembleRelease --no-daemon && exit 0; sleep $((i * 45)); done; exit 1
       - name: Checksums
         working-directory: mobile/android/app/build/outputs
         run: find . -name '*.apk' -o -name '*.aab' | xargs sha256sum | tee SHA256SUMS.txt
