@@ -36,11 +36,18 @@ async function ensureChannel(): Promise<void> {
   await LocalNotifications.createChannel({ id: 'running', name: 'Running timer', description: 'The timer that is counting down', importance: 2, vibration: false })
 }
 
+/** Withdraw both: the scheduled "done" alert and anything already showing (cancel() alone only
+ *  affects pending ones, so a delivered running-timer notification would otherwise linger). */
 export async function cancelTimerNotifications(): Promise<void> {
   try {
     await LocalNotifications.cancel({ notifications: [{ id: DONE_ID }, { id: RUNNING_ID }] })
   } catch {
     /* nothing scheduled */
+  }
+  try {
+    await LocalNotifications.removeDeliveredNotificationsById({ ids: [DONE_ID, RUNNING_ID] })
+  } catch {
+    /* nothing showing */
   }
 }
 
