@@ -48,3 +48,32 @@ Manual (needs a real display or device): the macOS microphone prompt and push-to
   sandbox to fail there. With `kernel.apparmor_restrict_unprivileged_userns = 1` (the runner's
   default and Ubuntu's desktop default), the AppImage launched and passed the full desktop check
   with no sandbox errors (`linux-appimage-2404` job). The only AppImage requirement found is libfuse2.
+
+## Mobile (Android, iPhone and iPad)
+
+The mobile app in `mobile/` is checked by `.github/workflows/mobile.yml` on native runners. It
+is in development: nothing is signed for distribution or published to a store yet.
+
+### Bugs found by the mobile checks
+
+| Platform | Symptom | Cause | Fix | Verified by |
+| --- | --- | --- | --- | --- |
+| Android | The ongoing "Timer running" notification stayed after you came back to Panda; a "Timer done" banner could stay after Panda had shown the completion | `@capacitor/local-notifications` `cancel()` only withdraws scheduled notifications, not ones already showing | Also `removeDeliveredNotificationsById` (`mobile/src/core/notify.ts`) | Emulator check reads the active `NotificationRecord`s from `dumpsys notification` |
+| Android | After switching away mid-game, Panda came back on Home and the round was gone | Android stopped Panda's process in the background; game rounds lived only in memory | Paused rounds and the open tab are saved on background and restored, paused with Resume | Emulator check (background, relaunch, force stop); web check reloads after backgrounding |
+| iPhone, iPad | Stroking Panda never counted as a pat | WebKit leaves `movementX` at 0 on pointer events | Direction from the pointer's own positions | WebKit layout and interaction check |
+| iPhone, iPad | Push-to-talk would have been missing on iOS | `@capacitor-community/speech-recognition` ships no Swift package, so Capacitor 8's iOS build leaves it out | A small native plugin on Apple's Speech framework with the same API (`ios/App/App/PandaSpeech.swift`) | Compiles in the Xcode build; needs a real device to check listening |
+| Touch screens | Games said "click it or press 1, 2 or 3" | Desktop copy | Touch-only screens say "tap it" and leave out key hints | Web check screenshots |
+
+### Latest results
+
+| Check | Where | Result |
+| --- | --- | --- |
+| Web bundle, Chromium + WebKit | ubuntu-24.04: 320 px Android, Pixel 7, iPhone 15, iPad Pro 11 portrait/landscape, 375 px Split View | Pass, 31 checks per run: layout, tab targets ≥ 44 pt, Island morph and countdown ring, touch reactions, shared draft, relaunch, voice-unavailable message, game pause and restore, Reduced Motion |
+| Android Gradle debug + release | ubuntu-24.04, JDK 21, SDK 36 | Pass: debug APK, release APK and AAB (unsigned: no release key configured) |
+| Android emulator (Android 14, Pixel 6 profile) | `scripts/android-device-check.mjs` through the real WebView | Pass, 18/18: first launch, typed timer, background notification + alarm, relaunch countdown, notification withdrawn, done-while-away announced once, Resume after background and after a force stop, microphone denied, typing without the mic, offline game, memory kept |
+| Xcode simulator build | macos-15, Xcode 16.4 | Pass (no signing) |
+| iPhone 16 Pro and iPad Pro 11-inch simulators | `scripts/ios-sim-check.sh` | Install, launch, background, relaunch and render pass, with no crash in the log. Safe area and iPad side rail confirmed in screenshots |
+
+Not verified yet (needs real devices, signing or store access): speech recognition with a
+real microphone, notifications on a locked iPhone, an Android floating Panda overlay (not
+built), an iOS Live Activity (not built), and any Play Store or TestFlight distribution.
