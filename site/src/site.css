@@ -1163,6 +1163,7 @@ section[id] {
   color: #fdfaf5;
 }
 .status-pill[data-status='public-beta'],
+.status-pill[data-status='preview'],
 .status-pill[data-status='private-beta'] {
   background: var(--bamboo-tint);
   color: var(--bamboo-dark);
@@ -1186,6 +1187,12 @@ section[id] {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
+}
+.apk-info {
+  flex-basis: 100%;
+}
+.apk-info .install-steps {
+  margin: 6px 0 8px;
 }
 .mobile-thumbs {
   display: grid;

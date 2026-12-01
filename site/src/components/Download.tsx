@@ -47,6 +47,13 @@ function steps(b: Build): ReactNode[] {
       <>Make it executable and run it: <Code>{`chmod +x ${b.file} && ./${b.file}`}</Code></>,
       <>Needs <code>libfuse2</code>: on Ubuntu 24.04 <code>sudo apt install libfuse2t64</code>, on 22.04 <code>sudo apt install libfuse2</code>. Without it the AppImage won’t start.</>
     ]
+  if (b.notarized === false)
+    return [
+      <>Double-click the zip, then drag <strong>Panda</strong> into Applications.</>,
+      <>Open Panda. macOS says it can’t check Panda for malicious software, because Panda isn’t notarized by Apple yet: choose <strong>Done</strong>.</>,
+      <>Open <strong>System Settings › Privacy &amp; Security</strong>, scroll down to “Panda was blocked”, choose <strong>Open Anyway</strong> and confirm. You only do this once.</>,
+      <>Panda lives in the menu bar (no Dock icon); allow the microphone when you first use push-to-talk.</>
+    ]
   return [
     <>Double-click the zip, then drag <strong>Panda</strong> into Applications.</>,
     <>Open Panda. It lives in the menu bar (no Dock icon); allow the microphone when you first use push-to-talk.</>
@@ -149,6 +156,11 @@ function MacPanel() {
           Not sure? Apple menu → <strong>About This Mac</strong>: “Chip: Apple M…” means Apple Silicon; “Processor: Intel” means Intel.
         </p>
       </fieldset>
+      {p.note && (
+        <p className="platform-note">
+          <Sym name="info" size={16} /> {p.note}
+        </p>
+      )}
       <BuildCard b={b} />
     </>
   )

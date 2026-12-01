@@ -86,8 +86,8 @@ const platforms = {
   },
   mac: {
     builds: [
-      build(find(/-mac-arm64\.zip$/), 'arm64', 'App in a .zip', 'Apple Silicon (M1 or later)'),
-      build(find(/-mac-x64\.zip$/), 'x64', 'App in a .zip', 'Intel')
+      build(find(/-mac-arm64\.zip$/), 'arm64', 'App in a .zip', 'Apple Silicon (M1 or later)', { notarized: !/not notarized/i.test(status.mac?.note ?? '') }),
+      build(find(/-mac-x64\.zip$/), 'x64', 'App in a .zip', 'Intel', { notarized: !/not notarized/i.test(status.mac?.note ?? '') })
     ].filter(Boolean)
   },
   linux: {
@@ -111,6 +111,22 @@ try {
   mobile = JSON.parse(readFileSync(opt('mobile-from', 'site/src/data/release-manifest.json'), 'utf8')).mobile
 } catch {
   mobile = undefined
+}
+
+// The Android preview APK from this release: a verified download link once the release
+// workflow installed this exact file on an emulator and its device check passed.
+const apk = find(/-android-preview\.apk$/)
+if (mobile && apk && status.android?.verified) {
+  const apkVersion = apk.name.match(/^Panda-(.+)-android-preview\.apk$/)?.[1] ?? mobile.version
+  mobile = {
+    ...mobile,
+    android: {
+      ...mobile.android,
+      status: 'preview',
+      note: 'A preview build, signed with a development key: install it by sideloading. Each new preview has a different signature, so uninstall the old one first. Not on Google Play yet.',
+      links: [{ kind: 'apk', label: 'Download APK', url: apk.url, verified: true, version: apkVersion, sha256: sums.get(apk.name) ?? undefined, size: apk.size }]
+    }
+  }
 }
 
 const manifest = {

@@ -206,15 +206,61 @@ jobs:
             dist/Panda-Setup-*.exe
             win-check
 
+  android:
+    name: Android preview APK (debug-signed), emulator check
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Gradle debug APK (retried, Maven Central sometimes rate-limits)
+        working-directory: mobile/android
+        run: for i in 1 2 3; do ./gradlew assembleDebug --no-daemon && exit 0; sleep $((i * 45)); done; exit 1
+      - name: Name it for the release
+        run: |
+          v=$(node -p "require('./package.json').version")
+          mkdir -p ../android-release
+          cp android/app/build/outputs/apk/debug/app-debug.apk "../android-release/Panda-${v}-android-preview.apk"
+          ls -l ../android-release
+      - name: Enable KVM for the emulator
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install this exact APK on Android 14 and run the device check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: mobile
+          script: adb install -r ../android-release/Panda-*-android-preview.apk && node scripts/android-device-check.mjs ../android-release/check
+      - name: Record status
+        working-directory: .
+        run: echo '{"checks":"passed"}' > android-release/status.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android, path: android-release }
+
   publish:
     name: Publish GitHub Release
-    # Windows and Linux must pass. macOS is published only when both architectures passed
-    # with Developer ID signing; otherwise it stays in testing and the release goes out without it.
+    # Windows and Linux must pass. macOS and the Android preview go in when their own checks
+    # passed; macOS builds without Developer ID signing are labelled as not notarized.
     if: >-
       !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
       needs.windows.result == 'success' && needs.linux-deb.result == 'success' && needs.linux-appimage.result == 'success' &&
       needs.linux-appimage-2404.result == 'success'
-    needs: [linux, linux-deb, linux-appimage, linux-appimage-2404, mac, windows]
+    needs: [linux, linux-deb, linux-appimage, linux-appimage-2404, mac, windows, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -230,16 +276,25 @@ jobs:
           cp art/windows/dist/Panda-Setup-*.exe release/
           cp art/linux-packages/*.deb art/linux-packages/*.AppImage release/
           mac_status=testing
-          mac_note="Not published yet: the build passes its packaged checks but is not signed with an Apple Developer ID or notarized, so macOS blocks it when downloaded."
-          if grep -qs developer-id art/mac-arm64/status.json && grep -qs developer-id art/mac-x64/status.json; then
+          mac_note="Not published: the macOS checks didn't pass for both architectures."
+          if grep -qs passed art/mac-arm64/status.json && grep -qs passed art/mac-x64/status.json; then
             cp art/mac-arm64/Panda-*-mac-arm64.zip art/mac-x64/Panda-*-mac-x64.zip release/
             mac_status=available; mac_note=""
+            if ! grep -qs developer-id art/mac-arm64/status.json; then
+              mac_note="Not notarized yet (no Apple Developer ID): the first time, macOS says it can't check Panda. Open it from System Settings › Privacy & Security › Open Anyway."
+            fi
+          fi
+          android_verified=false
+          if grep -qs passed art/android/status.json; then
+            cp art/android/Panda-*-android-preview.apk release/
+            android_verified=true
           fi
           cat > release-status.json <<EOF
           {
             "windows": { "status": "available", "note": "Not code-signed yet: Windows SmartScreen asks you to confirm (More info, then Run anyway)." },
-            "mac": { "status": "$mac_status", "note": "$mac_note", "testing": ["arm64", "x64"] },
-            "linux": { "status": "available", "note": "The .deb is the easiest on Ubuntu and Debian. The AppImage runs anywhere with libfuse2 (libfuse2t64 on Ubuntu 24.04)." }
+            "mac": { "status": "$mac_status", "note": "$mac_note" },
+            "linux": { "status": "available", "note": "The .deb is the easiest on Ubuntu and Debian. The AppImage runs anywhere with libfuse2 (libfuse2t64 on Ubuntu 24.04)." },
+            "android": { "verified": $android_verified }
           }
           EOF
           cp release-status.json release/

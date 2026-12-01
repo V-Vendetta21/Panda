@@ -7,7 +7,9 @@ export const RELEASE_HIGHLIGHTS: { title: string; items: string[] }[] = [
       'Surprise me: right-click Panda for a backflip, a bamboo snack, a rocket ride, a panda roll or a juggling act.',
       'Naps: left alone, Panda dozes off. A click wakes it with a start; a pat gets a sleepy smile.',
       'Three small games in Panda Island: Bamboo Bluff, Pawprint Pattern and Ink Catch.',
-      'Chat through Claude, OpenAI, Groq or any OpenAI-compatible server, each with its own key. Local only by default.'
+      'Chat through Claude, OpenAI, Groq or any OpenAI-compatible server, each with its own key. Local only by default.',
+      'macOS builds made and checked on Macs, for Apple Silicon and Intel (not notarized yet).',
+      'A first preview of Panda for Android: the Island, timers with notifications, the three games and the Notebook.'
     ]
   },
   {

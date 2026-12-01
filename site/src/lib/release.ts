@@ -15,6 +15,8 @@ export interface Build {
   sha256: string | null
   url: string
   signed?: boolean
+  /** macOS: notarized by Apple. False means the Open Anyway steps are needed the first time. */
+  notarized?: boolean
   recommended?: boolean
 }
 
@@ -44,8 +46,8 @@ export interface Manifest {
 // ---------------------------------------------------------------- mobile
 
 export type MobileId = 'android' | 'ios'
-/** "available" and "public-beta" need at least one verified link before an install button shows. */
-export type MobileStatus = 'available' | 'public-beta' | 'private-beta' | 'in-development'
+/** "available", "public-beta" and "preview" need at least one verified link before an install button shows. */
+export type MobileStatus = 'available' | 'public-beta' | 'preview' | 'private-beta' | 'in-development'
 
 export interface MobileLink {
   kind: 'play' | 'apk' | 'app-store' | 'testflight'
@@ -76,13 +78,14 @@ export const MOBILE_NAME: Record<MobileId, string> = { android: 'Android', ios: 
 export const MOBILE_STATUS: Record<MobileStatus, string> = {
   available: 'Available',
   'public-beta': 'Public beta',
+  preview: 'Preview',
   'private-beta': 'Private beta',
   'in-development': 'In development'
 }
 
 /** Links that may become install buttons: verified, https, and the platform is open to the public. */
 export function installLinks(p: MobilePlatform): MobileLink[] {
-  if (p.status !== 'available' && p.status !== 'public-beta') return []
+  if (p.status !== 'available' && p.status !== 'public-beta' && p.status !== 'preview') return []
   return p.links.filter((l) => l.verified && l.url.startsWith('https://'))
 }
 
